@@ -1014,7 +1014,12 @@ async function enter(session) {
   const { data: rows, error } = await sb.from("staff").select("*").eq("email", email);
   if (error && isNetDown(error)) { loginMsg = NET_DOWN; return showLogin("signin", email); }
   if (error) { loginMsg = `The server refused to read the staff list: ${error.message}${error.code ? ` (${error.code})` : ""}`; return showLogin("norole", email); }
-  if (!rows?.length) return showLogin("norole", email);
+  if (!rows?.length) {
+    // A student who signed in here: their page is the Student Portal (same login), so go there.
+    const { data: st } = await sb.from("students").select("user_id").eq("user_id", session.user.id);
+    if (st?.length) { location.replace("student/"); return; }
+    return showLogin("norole", email);
+  }
   const r = rows[0];
   me = { email, name: r.full_name || email, role: r.role, college: r.college, department: r.department, faculty: r.faculty_key || null };
   shared = true; canWrite = true;
