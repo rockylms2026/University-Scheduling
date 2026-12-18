@@ -13,6 +13,8 @@
 --   re_coordinator     religion courses of the Religious Education Department, opened together with the GE
 --                      Department, with its own faculty and no approval
 --   teacher            schedules nothing. Sees the classes given to their own faculty record (staff.faculty_key)
+--                      and the students enrolled in them
+-- Students are not staff. They sign up on the student portal, and the chair and then the Registrar approve them.
 -- Everyone with a role can read the whole timetable, because conflict checks need it. Teachers do not read
 -- the staff list (beyond their own row) or the requests, answers and submissions between departments.
 --
@@ -159,6 +161,48 @@ insert into public.settings (id) values (1) on conflict do nothing;
 -- The version of this setup last run. The page compares it with the version it expects and asks the
 -- Registrar to run setup.sql again when the database is older. Set as the last step of setup.sql.
 alter table public.settings add column if not exists schema_version int not null default 0;
+
+-- ---------- students (the student portal) ----------
+-- A student makes a login on the student portal and registers (register_student). The chair of the program
+-- department checks the registration first, then the Registrar approves it (review_student). Approval gives
+-- the student a student number and enrolls them in every class of their section: one section per program
+-- and year level, 50 students at most. When the Registrar changes the program of a student, the student is
+-- made inactive (deactivate_student): the record stays and the login no longer opens the portal.
+create table if not exists public.students (
+  user_id     uuid primary key,            -- the login of the student
+  email       text not null unique check (email = lower(email)),
+  student_no  text unique check (student_no ~ '^[0-9]{4}-[0-9]{5}$'),
+  last_name   text not null,
+  first_name  text not null,
+  middle_name text not null default '',
+  sex         text not null check (sex in ('Male', 'Female')),
+  birthdate   date not null,
+  mobile      text not null,
+  address     text not null,
+  program     text not null,
+  year_level  int  not null check (year_level between 1 and 4),
+  section     text not null,               -- e.g. ABPsych 3
+  college     text not null,
+  department  text not null,
+  status      text not null default 'pending' check (status in ('pending', 'chair_ok', 'approved', 'rejected', 'inactive')),
+  note        text,                        -- why a registration was sent back, or why the student is inactive
+  chair_by    text,
+  chair_at    timestamptz,
+  approved_by text,
+  approved_at timestamptz,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create index if not exists students_section on public.students (section);
+-- The classes a student takes this semester (every class of their section).
+create table if not exists public.enrollments (
+  user_id  uuid not null references public.students(user_id) on delete cascade,
+  class_id text not null references public.classes(id) on delete cascade,
+  primary key (user_id, class_id)
+);
+create index if not exists enrollments_class on public.enrollments (class_id);
+-- The school year that starts this year, e.g. 2026 for 2026-2027. New student numbers start with it.
+alter table public.settings add column if not exists school_year int not null default 2026;
 
 -- ---------- helpers ----------
 create or replace function public.my_staff() returns public.staff
@@ -536,6 +580,177 @@ create trigger stamp_bookings before insert or update on public.bookings for eac
 drop trigger if exists stamp_teacher_changes on public.teacher_changes;
 create trigger stamp_teacher_changes before insert or update on public.teacher_changes for each row execute function public.stamp_row();
 
+-- ---------- students: helpers and the only ways to write ----------
+-- The student record of the signed-in login, if any.
+create or replace function public.my_student() returns public.students
+language sql stable security definer set search_path = public as $$
+  select * from public.students where user_id = auth.uid()
+$$;
+
+-- Offices that see students: the Registrar and the Dean all, an associate dean those of their college,
+-- a chair those of their department.
+create or replace function public.office_sees(col text, dep text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(case (public.my_staff()).role
+    when 'registrar' then true when 'dean' then true
+    when 'associate_dean' then (public.my_staff()).college = col
+    when 'chair' then (public.my_staff()).department = dep
+    else false end, false)
+$$;
+
+create or replace function public.office_sees_student(uid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select public.office_sees(s.college, s.department) from public.students s where s.user_id = uid), false)
+$$;
+
+-- The signed-in person teaches this class (their login is linked to the faculty record that has it).
+create or replace function public.teaches(cid text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.my_faculty_key() is not null and public.class_teacher(cid) is not distinct from public.my_faculty_key()
+$$;
+
+create or replace function public.teaches_student(uid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.enrollments e where e.user_id = uid and public.teaches(e.class_id))
+$$;
+
+-- Approved students of a section. A section takes 50 at most.
+create or replace function public.section_taken(sec text) returns int
+language sql stable security definer set search_path = public as $$
+  select count(*)::int from public.students where section = sec and status = 'approved'
+$$;
+
+-- What the sign-up form needs before anyone signs in: the school year, the semester, and the full sections.
+create or replace function public.portal_info() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'school_year', (select school_year from public.settings where id = 1),
+    'semester', (select min(sem) from public.classes),
+    'full', coalesce((select jsonb_agg(section order by section) from (select section from public.students
+      where status = 'approved' group by section having count(*) >= 50) f), '[]'::jsonb))
+$$;
+
+-- How many students each class has. Anyone who schedules sees every class, and a teacher their own classes.
+create or replace function public.class_sizes() returns table (class_id text, students int)
+language sql stable security definer set search_path = public as $$
+  select e.class_id, count(*)::int from public.enrollments e
+  where public.is_scheduler() or public.teaches(e.class_id)
+  group by e.class_id
+$$;
+
+-- A student registers, or corrects a registration that is waiting or was sent back.
+create or replace function public.register_student(p_last text, p_first text, p_middle text, p_sex text, p_birthdate date,
+  p_mobile text, p_address text, p_program text, p_year int, p_student_no text default null) returns text
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  uid  uuid := auth.uid();
+  em   text := lower(coalesce(auth.jwt() ->> 'email', ''));
+  old  public.students;
+  c    public.classes;
+  sno  text := nullif(btrim(coalesce(p_student_no, '')), '');
+  mob  text := regexp_replace(coalesce(p_mobile, ''), '[^0-9+]', '', 'g');
+begin
+  if uid is null or em = '' then raise exception 'Please sign in first.'; end if;
+  if exists (select 1 from public.staff where email = em) then
+    raise exception 'This email belongs to a staff account. Please register with another email.';
+  end if;
+  select * into old from public.students where user_id = uid;
+  if found and old.status in ('approved', 'inactive') then
+    raise exception 'This account is already registered. Please contact the Office of the University Registrar.';
+  end if;
+  if btrim(coalesce(p_last, '')) = '' or btrim(coalesce(p_first, '')) = '' then raise exception 'Please type your last name and first name.'; end if;
+  if p_sex is null or p_sex not in ('Male', 'Female') then raise exception 'Please choose Male or Female.'; end if;
+  if p_birthdate is null or p_birthdate > current_date - interval '14 years' or p_birthdate < date '1940-01-01' then
+    raise exception 'Please check your birthdate.';
+  end if;
+  if mob !~ '^(09[0-9]{9}|[+]639[0-9]{9})$' then raise exception 'Please type a mobile number like 09171234567.'; end if;
+  if btrim(coalesce(p_address, '')) = '' then raise exception 'Please type your home address.'; end if;
+  select * into c from public.classes where program = p_program and section = p_program || ' ' || p_year limit 1;
+  if not found then raise exception 'Please choose your program and year level.'; end if;
+  if public.section_taken(c.section) >= 50 then
+    raise exception 'That section is full. Please contact the Office of the University Registrar.';
+  end if;
+  if sno is not null then
+    if sno !~ '^[0-9]{4}-[0-9]{5}$' then raise exception 'Type the student number like 2024-00123, or leave it blank if you are new.'; end if;
+    if exists (select 1 from public.students where student_no = sno and user_id <> uid) then
+      raise exception 'That student number is already registered. Please contact the Office of the University Registrar.';
+    end if;
+  end if;
+  insert into public.students (user_id, email, student_no, last_name, first_name, middle_name, sex, birthdate, mobile, address,
+      program, year_level, section, college, department, status, note, chair_by, chair_at)
+    values (uid, em, sno, btrim(p_last), btrim(p_first), btrim(coalesce(p_middle, '')), p_sex, p_birthdate, mob, btrim(p_address),
+      p_program, p_year, c.section, c.college, c.department, 'pending', null, null, null)
+    on conflict (user_id) do update set email = excluded.email, student_no = excluded.student_no, last_name = excluded.last_name,
+      first_name = excluded.first_name, middle_name = excluded.middle_name, sex = excluded.sex, birthdate = excluded.birthdate,
+      mobile = excluded.mobile, address = excluded.address, program = excluded.program, year_level = excluded.year_level,
+      section = excluded.section, college = excluded.college, department = excluded.department,
+      status = 'pending', note = null, chair_by = null, chair_at = null, updated_at = now();
+  return 'pending';
+end $$;
+
+-- Approve or send back a registration. The chair of the department approves first (chair_ok), then the
+-- Registrar approves (approved). The Registrar may also approve one that the chair has not seen yet.
+-- Final approval gives a new student the next student number of the school year and enrolls the student
+-- in every class of their section.
+create or replace function public.review_student(uid uuid, decision text, note text default null, p_student_no text default null)
+returns text
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  me  public.staff := public.my_staff();
+  s   public.students;
+  y   int;
+  sno text := nullif(btrim(coalesce(p_student_no, '')), '');
+begin
+  select * into s from public.students where user_id = uid for update;
+  if not found then raise exception 'No such registration.'; end if;
+  if s.status not in ('pending', 'chair_ok') then raise exception 'This registration was already decided.'; end if;
+  if decision not in ('approve', 'reject') then raise exception 'Unknown decision.'; end if;
+  if me.role = 'chair' and me.department = s.department then
+    if s.status <> 'pending' then raise exception 'You already approved this registration. It now waits for the Registrar.'; end if;
+    if decision = 'reject' then
+      if btrim(coalesce(review_student.note, '')) = '' then raise exception 'Please write why it is sent back.'; end if;
+      update public.students set status = 'rejected', note = btrim(review_student.note), updated_at = now() where user_id = uid;
+      return 'rejected';
+    end if;
+    update public.students set status = 'chair_ok', chair_by = me.email, chair_at = now(), updated_at = now() where user_id = uid;
+    return 'chair_ok';
+  end if;
+  if me.role is distinct from 'registrar' then raise exception 'Only the chair of the department or the Registrar can decide.'; end if;
+  if decision = 'reject' then
+    if btrim(coalesce(review_student.note, '')) = '' then raise exception 'Please write why it is sent back.'; end if;
+    update public.students set status = 'rejected', note = btrim(review_student.note), updated_at = now() where user_id = uid;
+    return 'rejected';
+  end if;
+  if public.section_taken(s.section) >= 50 then raise exception 'Section % already has 50 students.', s.section; end if;
+  sno := coalesce(sno, s.student_no);
+  if sno is null then
+    select school_year into y from public.settings where id = 1;
+    select y || '-' || lpad((coalesce(max(substr(student_no, 6)::int), 0) + 1)::text, 5, '0') into sno
+      from public.students where student_no like y || '-%';
+  elsif sno !~ '^[0-9]{4}-[0-9]{5}$' then raise exception 'Type the student number like 2024-00123.';
+  elsif exists (select 1 from public.students where student_no = sno and user_id <> uid) then
+    raise exception 'Student number % belongs to another student.', sno;
+  end if;
+  update public.students set status = 'approved', student_no = sno, note = null, approved_by = me.email, approved_at = now(),
+    updated_at = now() where user_id = uid;
+  insert into public.enrollments (user_id, class_id) select uid, c.id from public.classes c where c.section = s.section
+    on conflict do nothing;
+  return 'approved';
+end $$;
+
+-- The Registrar changed the program of a student: the student becomes inactive and leaves the classes of
+-- this semester. The record stays.
+create or replace function public.deactivate_student(uid uuid, note text default null) returns text
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if (public.my_staff()).role is distinct from 'registrar' then raise exception 'Only the Registrar can do this.'; end if;
+  update public.students set status = 'inactive', note = nullif(btrim(coalesce(deactivate_student.note, '')), ''), updated_at = now()
+    where user_id = uid and status = 'approved';
+  if not found then raise exception 'Only an enrolled student can be made inactive.'; end if;
+  delete from public.enrollments where user_id = uid;
+  return 'inactive';
+end $$;
+
 -- ---------- row level security ----------
 alter table public.faculty         enable row level security;
 alter table public.classes         enable row level security;
@@ -548,6 +763,8 @@ alter table public.ge_decisions    enable row level security;
 alter table public.settings        enable row level security;
 alter table public.submissions     enable row level security;
 alter table public.instructor_requests enable row level security;
+alter table public.students        enable row level security;
+alter table public.enrollments     enable row level security;
 
 drop policy if exists read_faculty on public.faculty;
 create policy read_faculty on public.faculty for select to authenticated using (public.has_role());
@@ -606,10 +823,23 @@ create policy read_settings on public.settings for select to authenticated using
 drop policy if exists admin_settings on public.settings;
 create policy admin_settings on public.settings for update to authenticated using (public.is_admin()) with check (public.is_admin());
 
+-- Students and enrollments are written only through register_student(), review_student() and deactivate_student().
+-- A student reads their own record and the classes they are enrolled in. Offices read the students they oversee,
+-- and a teacher reads the students of the classes they teach.
+drop policy if exists read_students on public.students;
+create policy read_students on public.students for select to authenticated
+  using (user_id = auth.uid() or public.office_sees(college, department) or public.teaches_student(user_id));
+drop policy if exists read_enrollments on public.enrollments;
+create policy read_enrollments on public.enrollments for select to authenticated
+  using (user_id = auth.uid() or public.office_sees_student(user_id) or public.teaches(class_id));
+drop policy if exists read_classes_student on public.classes;
+create policy read_classes_student on public.classes for select to authenticated
+  using (exists (select 1 from public.enrollments e where e.class_id = id and e.user_id = auth.uid()));
+
 grant usage on schema public to authenticated;
 revoke update on public.faculty from authenticated;
 grant update (specialization) on public.faculty to authenticated;
-grant select on public.faculty, public.classes, public.ge_requests, public.ge_decisions, public.submissions, public.instructor_requests to authenticated;
+grant select on public.students, public.enrollments, public.faculty, public.classes, public.ge_requests, public.ge_decisions, public.submissions, public.instructor_requests to authenticated;
 grant select, insert, update, delete on public.staff, public.bookings, public.teacher_changes, public.ge_teachers to authenticated;
 grant select, update on public.settings to authenticated;
 -- Every helper the access rules call must be runnable by signed-in users (some projects do not grant this by default).
@@ -620,8 +850,14 @@ grant execute on function public.my_staff(), public.is_admin(), public.has_role(
   public.book_borrowed(text, text, text, text, text, text), public.unbook_borrowed(text),
   public.ask_instructor(text, text, text), public.close_instructor_request(text),
   public.decide_ge(text, text, text, text), public.dept_missing(text), public.submit_schedule(text, text, jsonb),
-  public.publish_schedule(), public.stamp_row() to authenticated;
+  public.publish_schedule(), public.stamp_row(), public.my_student(), public.office_sees(text, text),
+  public.office_sees_student(uuid), public.teaches(text), public.teaches_student(uuid), public.section_taken(text),
+  public.portal_info(), public.class_sizes(), public.register_student(text, text, text, text, date, text, text, text, int, text),
+  public.review_student(uuid, text, text, text), public.deactivate_student(uuid, text) to authenticated;
 revoke all on all tables in schema public from anon;
+-- The sign-up form asks which sections are full before the student has a login.
+grant usage on schema public to anon;
+grant execute on function public.portal_info() to anon;
 
 -- ---------- one-time steps ----------
 -- Version 2 (December 2026): programs removed and one section per year level. The schedule starts over,
@@ -648,6 +884,7 @@ alter table public.ge_decisions replica identity full;
 alter table public.ge_teachers replica identity full;
 alter table public.submissions replica identity full;
 alter table public.instructor_requests replica identity full;
+alter table public.students replica identity full;
 do $$ begin
   begin alter publication supabase_realtime add table public.bookings; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.teacher_changes; exception when duplicate_object then null; end;
@@ -659,5 +896,6 @@ do $$ begin
   begin alter publication supabase_realtime add table public.instructor_requests; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.staff; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.faculty; exception when duplicate_object then null; end;
+  begin alter publication supabase_realtime add table public.students; exception when duplicate_object then null; end;
 end $$;
 

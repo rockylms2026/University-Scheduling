@@ -321,6 +321,10 @@ dl.about dd { margin: 0; }
 .dialog { background: var(--panel); color: var(--ink); border-radius: 12px; border: 1px solid var(--line); padding: 18px; width: min(560px, 100%); max-height: 90vh; overflow-y: auto; display: grid; gap: 12px; }
 .dialog label, .form label { display: grid; gap: 3px; font-size: .8rem; color: var(--muted); font-weight: 500; }
 .dialog input, .form input { font: inherit; font-size: .9rem; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+.stusel { max-width: 340px; }
+.stufacts { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin: 0; font-size: .88rem; }
+.stufacts dt { color: var(--muted); }
+.stufacts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .dialog .choice { display: flex; gap: 8px; align-items: center; font-weight: 400; color: var(--ink); font-size: .9rem; }
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
 .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: start; }
@@ -677,6 +681,7 @@ tr.clickable td { transition: background-color .14s ease; }
 </div>
 <div class="overlay" id="printPanel" hidden></div>
 <div class="overlay" id="publishPanel" hidden></div>
+<div class="overlay" id="studentPanel" hidden></div>
 <div class="overlay" id="submitPanel" hidden></div>
 <div class="toast" id="toast" hidden></div>
 
@@ -694,7 +699,7 @@ const PART = { Lec: "Lecture", Lab: "Laboratory", PE: "PE", NSTP: "CWTS", Superv
 const COLLEGE_KEYS = ["CSBS", "CILS", "CBAPA", "COE"];
 const SCOPES = [["ALL", "All colleges"], ["CSBS", "CSBS"], ["CILS", "CILS"], ["CBAPA", "CBAPA"], ["COE", "COE"], ["GE", "GE Department"], ["RE", "Religious Education"]];
 const VIEWS = [["home", "Home"], ["dashboard", "Dashboard"], ["timetable", "Timetable"], ["faculty", "Faculty Loads"], ["profiles", "Faculty Profiles"], ["rooms", "Rooms"], ["sections", "Sections"],
-               ["courses", "Courses"], ["conflicts", "Conflicts"], ["approvals", "Approvals"], ["availability", "GE Availability"], ["submissions", "Submissions"], ["reports", "Reports"], ["org", "Organization"], ["settings", "Settings"], ["myclasses", "My Classes"]];
+               ["courses", "Courses"], ["conflicts", "Conflicts"], ["approvals", "Approvals"], ["availability", "GE Availability"], ["submissions", "Submissions"], ["reports", "Reports"], ["org", "Organization"], ["settings", "Settings"], ["myclasses", "My Classes"], ["students", "Students"]];
 const ROLE_NAME = { registrar: "Registrar", dean: "Dean", associate_dean: "Associate Dean", chair: "Department Chair", ge_coordinator: "GE Coordinator", re_coordinator: "Religious Education Coordinator", teacher: "Teacher" };
 const TYPE_LABEL = { lec: "Lecture (major)", lab: "Laboratory block (3 h)", ge: "General education", pe: "PE", cwts: "CWTS (Saturday)", prac: "Practicum supervision" };
 const INTRO = new Set(DATA.intro || []);
@@ -901,7 +906,27 @@ let sb = null;
 let dbStale = false;         // the database is older than this page: its classes, or its setup version
 let classesStale = false, schemaOld = false;
 async function sbAll(q) { const { data, error } = await q; if (error) throw error; return data || []; }
+// Reads every row, a thousand at a time (Supabase returns at most 1000 rows per request).
+async function sbEvery(make) {
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const rows = await sbAll(make().range(from, from + 999));
+    out.push(...rows);
+    if (rows.length < 1000) return out;
+  }
+}
 const sbLoad = {
+  students: async () => {
+    try {
+      students = studentOffice() ? await sbEvery(() => sb.from("students").select("*").order("last_name").order("first_name").order("user_id")) : [];
+      const sizes = {};
+      (await sbAll(sb.rpc("class_sizes"))).forEach((r) => (sizes[r.class_id] = r.students));
+      classSize = sizes;
+    } catch (e) {
+      if (isNetDown(e)) throw e;
+      students = []; classSize = {};        // a database older than version 3 has no students yet
+    }
+  },
   faculty: async () => {
     specs = {};
     (await sbAll(sb.from("faculty").select("key, specialization"))).forEach((r) => { if (r.specialization) specs[r.key] = r.specialization; });
@@ -1000,7 +1025,7 @@ async function enter(session) {
   rebuild(); render();
   if (!window._sbChannel) {
     window._sbChannel = sb.channel("schedule");
-    ["bookings", "teacher_changes", "ge_requests", "ge_decisions", "ge_teachers", "settings", "staff", "submissions", "instructor_requests", "faculty"].forEach((t) =>
+    ["bookings", "teacher_changes", "ge_requests", "ge_decisions", "ge_teachers", "settings", "staff", "submissions", "instructor_requests", "faculty", "students"].forEach((t) =>
       window._sbChannel.on("postgres_changes", { event: "*", schema: "public", table: t }, () => sbRefresh(t)));
     window._sbChannel.subscribe();
   }
@@ -1022,13 +1047,15 @@ function showLogin(mode, email = "") {
     <button class="btn primary" type="submit">Save password</button></form>${msg}`;
   else if (mode === "norole") body = `<h1>Your account isn't set up yet</h1>
     <p style="margin:0">You're signed in as <b>${esc(email)}</b>, but this email has no role in the scheduling system. Ask the Registrar or the Dean to add it on the Settings page.</p>
+    <p class="small" style="margin:0">Student? Your classes are on the <a href="student/">Student Portal</a>.</p>
     ${msg}<button type="button" class="btn" data-auth="signout">Sign out</button>`;
   else body = `<h1>Sign in</h1>
     <form class="form" id="signinForm" style="display:grid;gap:12px"><label>Email<input id="lEmail" type="email" autocomplete="username" required value="${esc(email)}"></label>
     <label>Password<input id="lPass" type="password" autocomplete="current-password" required></label>
     <button class="btn primary" type="submit">Sign in</button></form>${msg}
     <button type="button" class="btn link" data-auth="forgot">Forgot your password?</button>
-    <p class="small muted" style="margin:0">Accounts are created by the Office of the University Registrar.</p>`;
+    <p class="small muted" style="margin:0">Accounts are created by the Office of the University Registrar.</p>
+    <p class="small" style="margin:0">Student? <a href="student/">Open the Student Portal</a></p>`;
   el.innerHTML = `<div><div class="uni">${SEAL ? `<img class="loginseal" src="${SEAL}" alt="Seal of the ${esc(UNIVERSITY)}" width="104" height="104">` : ""}<b>${esc(UNIVERSITY)}</b><span>Office of the University Registrar · Class Scheduling</span></div><div class="box">${body}</div></div>`;
   el.querySelector("input")?.focus();
 }
@@ -1379,12 +1406,12 @@ function navGroups() {
   if (isTeacher()) return [g("myclasses", "My Classes", "schedule", ["myclasses"]), g("settings", "Settings", "settings", ["settings"], true)];
   return [g("home", "Home", "home", ["home"]), BACKEND && myFaculty() && g("myclasses", "My Classes", "faculty", ["myclasses"]), g("dashboard", "Dashboard", "dashboard", ["dashboard"]),
     g("schedule", "Scheduling", "schedule", ["timetable", "sections", "courses"]), g("faculty", "Faculty", "faculty", ["profiles", "faculty", "availability"]),
-    g("rooms", "Rooms", "rooms", ["rooms"]), g("review", "Review", "review", ["conflicts", "approvals", "submissions"]),
+    g("rooms", "Rooms", "rooms", ["rooms"]), g("review", "Review", "review", ["conflicts", "approvals", "submissions"]), studentOffice() && g("students", "Students", "people", ["students"]),
     g("reports", "Reports", "reports", ["reports"]), g("org", "Organization", "org", ["org"]), g("settings", "Settings", "settings", ["settings"], true)].filter((x) => x && x.views.length);
 }
 const VIEW_NOTE = { timetable: "Book times, rooms and teachers", sections: "Each section's week", courses: "Every class of a course",
   faculty: "Teaching load of each instructor", profiles: "Rank, duties and classes", availability: "Free instructors for borrowed GE", conflicts: "Clashes and broken rules",
-  approvals: "Borrowed GE bookings", submissions: "Which departments are done" };
+  approvals: "Borrowed GE bookings", submissions: "Which departments are done", students: "Registrations and enrolled students" };
 let flyKey = null, userMenuOpen = false, flyCounts = {}, flyTimer = null;
 const canHover = matchMedia("(hover: hover) and (pointer: fine)").matches;
 // Open a group's panel (or close it, with null) without redrawing the page.
@@ -1444,7 +1471,8 @@ function renderShell() {
   const unseen = unseenSubmissions().length;
   $("bellBtn").hidden = !BACKEND || !me.email || teach;
   $("bellCount").hidden = !unseen; $("bellCount").textContent = unseen;
-  const counts = { timetable: [unsched, false], conflicts: [nConf, nConf > 0], approvals: [nMine, nMine > 0], submissions: [unseen, unseen > 0] };
+  const nStu = studentsWaitingMe().length;
+  const counts = { timetable: [unsched, false], conflicts: [nConf, nConf > 0], approvals: [nMine, nMine > 0], submissions: [unseen, unseen > 0], students: [nStu, nStu > 0] };
   setHTML($("side"), navGroups().map((g, i, all) => {
     const views = g.views, one = views.length === 1;
     const on = views.some(([k]) => k === state.view);
@@ -1526,12 +1554,13 @@ function render() {
   if ((state.view === "approvals" || state.view === "submissions") && !BACKEND) state.view = "dashboard";
   if (isTeacher() && !["myclasses", "settings"].includes(state.view)) state.view = "myclasses";
   if (state.view === "myclasses" && !isTeacher() && !(BACKEND && myFaculty())) state.view = "home";
+  if (state.view === "students" && !studentOffice()) state.view = "home";
   renderShell(); remember();
   const page = $("page");
   const where = `${state.view}|${state.view === "dashboard" ? state.dashTab : ""}|${state.view === "profiles" ? state.profile || "" : ""}`;
   const moved = render.where !== where, sameView = render.where?.split("|")[0] === state.view;
   const fn = { home: renderHome, dashboard: renderDashboard, timetable: renderTimetable, faculty: renderFaculty, profiles: renderProfiles, rooms: renderRooms, sections: renderSections,
-               courses: renderCourses, conflicts: renderConflicts, approvals: renderApprovals, availability: renderAvailability, submissions: renderSubmissions, reports: renderReports, org: renderOrg, settings: renderSettings, myclasses: renderMyClasses }[state.view] || renderHome;
+               courses: renderCourses, conflicts: renderConflicts, approvals: renderApprovals, availability: renderAvailability, submissions: renderSubmissions, reports: renderReports, org: renderOrg, settings: renderSettings, myclasses: renderMyClasses, students: renderStudents }[state.view] || renderHome;
   const banner = !shared ? `<div class="banner">This copy is not connected to claude.ai, so bookings made here are not saved. Open the page on claude.ai to schedule.</div>`
     : dbStale ? `<div class="banner">The database has not been updated for this version of the page, so bookings can't be saved yet. ${isAdmin() ? "Run supabase/setup.sql once in the Supabase SQL Editor, then reload this page." : "Ask the Registrar to update the database."}</div>` : "";
   const next = page.cloneNode(false);           // the new version, built off-screen
@@ -1590,6 +1619,8 @@ function homeItems() {
       const rej = waitingFor(d).filter((x) => x.a.state === "rejected").length;
       if (rej) act.push({ icon: "alert", cls: "bad", title: `${rej} borrowed GE class${rej > 1 ? "es were" : " was"} not approved`, text: "Book another time with a free instructor.", link: go("Approvals", 'data-view="approvals"') });
     }
+    const stu = studentsWaitingMe().length;
+    if (stu) act.push({ icon: "people", cls: "warn", title: `${stu} student registration${stu > 1 ? "s wait" : " waits"} for your approval`, text: me.role === "chair" ? "Check the details, then approve or send back with a reason. The Registrar approves next." : "Approve to give the student a number and enroll them in their section.", link: go("Students", 'data-view="students"') });
     if (me.role === "re_coordinator" && settings.geOpen && meet.done < meet.all) act.push({ icon: "clock", title: "Religious Education scheduling is open", text: `${meet.all - meet.done} class meetings of the religion courses still need a time.`, link: go("Open timetable", 'data-view="timetable"') });
     if (me.role === "ge_coordinator" && settings.geOpen && meet.done < meet.all) act.push({ icon: "clock", title: "GE Department scheduling is open", text: `${meet.all - meet.done} class meetings of the GE Department courses still need a time.`, link: go("Open timetable", 'data-view="timetable"') });
   }
@@ -2725,27 +2756,144 @@ function renderMyClasses(page) {
   const rows = mine.map((c) => {
     const co = DATA.courses[c.course], when = c.meetings.map((m) => meetingWhen(c, m)), multi = when.length > 1;
     const line = (f) => when.map((w) => `<div>${multi ? `<span class="muted">${esc(w.label === "Laboratory" ? "Lab" : w.label === "Lecture" ? "Lec" : w.label)}:</span> ` : ""}${w.booked ? esc(f(w)) : `<span class="muted">Not scheduled yet</span>`}</div>`).join("");
-    return `<tr><td><b>${esc(c.course)}</b><div class="small muted">${esc(co.title)}</div></td><td>${esc(c.section)}</td><td class="num">${co.credits}</td>
+    return `<tr><td><b>${esc(c.course)}</b><div class="small muted">${esc(co.title)}</div></td><td>${esc(c.section)}</td><td class="num">${co.credits}</td><td class="num">${classSize[c.id] || 0}</td>
       <td>${when.length ? line((w) => `${w.days} ${w.time}`) : `<span class="muted">Off campus (placement)</span>`}</td>
       <td>${when.length ? line((w) => w.room) : `<span class="muted">Placement</span>`}</td></tr>`;
   }).join("");
   const cards = mine.map((c) => {
     const co = DATA.courses[c.course], when = c.meetings.map((m) => meetingWhen(c, m));
-    return `<div class="mycls"><div><b>${esc(c.course)}</b> · ${esc(c.section)}<div class="small muted">${esc(co.title)} · ${co.credits} unit${co.credits === 1 ? "" : "s"}</div></div>
+    return `<div class="mycls"><div><b>${esc(c.course)}</b> · ${esc(c.section)}<div class="small muted">${esc(co.title)} · ${co.credits} unit${co.credits === 1 ? "" : "s"} · ${classSize[c.id] || 0} student${classSize[c.id] === 1 ? "" : "s"}</div></div>
       ${when.length ? when.map((w) => `<div class="small">${when.length > 1 ? `<span class="muted">${esc(w.label)}:</span> ` : ""}${w.booked ? `<b>${esc(w.days)}</b> ${esc(w.time)} · ${esc(w.room)}` : `<span class="muted">Not scheduled yet</span>`}</div>`).join("")
         : `<div class="small muted">Off campus (placement)</div>`}</div>`;
   }).join("");
   page.innerHTML = `${head("My Classes", `${esc(t.name)} · ${esc(t.rank || "Faculty")} · Department of ${esc(t.dept)}`,
       mine.length ? `<button type="button" class="btn" data-print="teacher" data-id="${esc(key)}">Print my teaching schedule…</button>` : "")}
     ${note}
-    <div class="card"><div class="facts"><span><b>${mine.length}</b> class${mine.length === 1 ? "" : "es"}</span><span><b>${lu}</b> of ${t.max} load units</span>
+    <div class="card"><div class="facts"><span><b>${mine.length}</b> class${mine.length === 1 ? "" : "es"}</span><span><b>${mine.reduce((a, c) => a + (classSize[c.id] || 0), 0)}</b> students</span><span><b>${lu}</b> of ${t.max} load units</span>
       <span><b>${hours.toFixed(1)}</b> hours a week</span>${unbooked ? `<span><b>${unbooked}</b> meeting${unbooked === 1 ? "" : "s"} not scheduled yet</span>` : ""}</div>
-    ${mine.length ? `<div class="mylist"><div class="scroll"><table><thead><tr><th>Course</th><th>Section</th><th class="num">Units</th><th>Schedule</th><th>Room</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+    ${mine.length ? `<div class="mylist"><div class="scroll"><table><thead><tr><th>Course</th><th>Section</th><th class="num">Units</th><th class="num">Students</th><th>Schedule</th><th>Room</th></tr></thead><tbody>${rows}</tbody></table></div></div>
       <div class="mycards">${cards}</div>`
       : `<p class="empty" style="margin:0">No classes are assigned to you yet. They appear here once the scheduler gives you a class.</p>`}</div>
     ${week.length ? `<div class="card"><h2>Week</h2><div class="scroll">${grid(week, { focus: { teacher: key } })}</div>${legend()}</div>` : ""}`;
 }
 
+// ===== Students: registrations from the Student Portal =====
+// The chair of the department approves first, then the Registrar approves (student number, enrollment).
+let students = [], classSize = {};
+const studentOffice = () => !!BACKEND && ["registrar", "dean", "associate_dean", "chair"].includes(me.role);
+const ORDINAL = ["", "1st", "2nd", "3rd", "4th"];
+const stuName = (s) => `${s.last_name}, ${s.first_name}${s.middle_name ? " " + s.middle_name : ""}`;
+const stuDate = (iso) => iso ? new Date(String(iso).length === 10 ? iso + "T00:00:00" : iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
+function studentsWaitingMe() {
+  if (!studentOffice()) return [];
+  if (me.role === "chair") return students.filter((s) => s.status === "pending" && s.department === me.department);
+  if (me.role === "registrar") return students.filter((s) => s.status === "pending" || s.status === "chair_ok");
+  return [];
+}
+function stuSections() {
+  return Object.keys(DATA.sections).filter((sec) => { const p = DATA.programs[DATA.sections[sec].program];
+    return ["registrar", "dean"].includes(me.role) || (me.role === "associate_dean" && p.college === me.college) || (me.role === "chair" && p.dept === me.department); });
+}
+const stuChip = (s) => ({ pending: `<span class="chip warn">Waiting for the chair</span>`, chair_ok: `<span class="chip info">Waiting for the Registrar</span>`,
+  approved: `<span class="chip good">Enrolled</span>`, rejected: `<span class="chip bad">Sent back</span>`, inactive: `<span class="chip none">Inactive</span>` })[s.status] || "";
+function renderStudents(page) {
+  const secs = stuSections();
+  const tabs = [["waiting", "Waiting for approval", students.filter((s) => s.status === "pending" || s.status === "chair_ok")],
+                ["enrolled", "Enrolled", students.filter((s) => s.status === "approved")],
+                ["back", "Sent back", students.filter((s) => s.status === "rejected")],
+                ["inactive", "Inactive", students.filter((s) => s.status === "inactive")]];
+  const tab = tabs.find((t) => t[0] === state.stuTab) || tabs[0];
+  const who = me.role === "chair" ? `Department of ${esc(me.department)}` : me.role === "associate_dean" ? esc(DATA.colleges[me.college] || me.college) : "All colleges";
+  const how = me.role === "chair" ? "You check each registration first. The Registrar then gives the final approval and the student number."
+    : me.role === "registrar" ? "The department chair checks each registration first. Your approval gives the student a number and enrolls them in every class of their section."
+    : "Chairs and the Registrar approve registrations. You can see the students of your area.";
+  let body;
+  if (tab[0] === "enrolled") {
+    if (!secs.includes(state.stuSection)) state.stuSection = secs.find((x) => tab[2].some((s) => s.section === x)) || secs[0];
+    const count = (x) => tab[2].filter((s) => s.section === x).length;
+    const list = tab[2].filter((s) => s.section === state.stuSection)
+      .sort((a, b) => (a.sex === b.sex ? 0 : a.sex === "Male" ? -1 : 1) || stuName(a).localeCompare(stuName(b)));
+    const prog = state.stuSection && DATA.programs[DATA.sections[state.stuSection].program];
+    const byProg = {};
+    secs.forEach((x) => (byProg[DATA.sections[x].program] = byProg[DATA.sections[x].program] || []).push(x));
+    body = `<div class="card">
+      <div class="headrow"><label class="form stusel">Section<select id="stuSecSel">${Object.entries(byProg).map(([pc, xs]) =>
+        `<optgroup label="${esc(DATA.programs[pc].name)}">${xs.map((x) => `<option value="${esc(x)}"${state.stuSection === x ? " selected" : ""}>${esc(x)} (${count(x)} of 50)</option>`).join("")}</optgroup>`).join("")}</select></label>
+      ${prog ? `<p class="sub" style="margin:0">${esc(prog.name)} · ${count(state.stuSection)} of 50 students</p>` : ""}</div>
+      ${list.length ? `<div class="scroll"><table><thead><tr><th class="num">#</th><th>Student no.</th><th>Name</th><th>Sex</th><th>Mobile</th><th>Email</th><th></th></tr></thead><tbody>
+        ${list.map((s, i) => `<tr><td class="num">${i + 1}</td><td class="mono">${esc(s.student_no)}</td><td>${esc(stuName(s))}</td><td>${esc(s.sex)}</td><td>${esc(s.mobile)}</td><td class="small">${esc(s.email)}</td>
+          <td><div class="actions"><button type="button" class="btn" data-sturev="${esc(s.user_id)}">Details</button></div></td></tr>`).join("")}</tbody></table></div>`
+        : `<p class="empty" style="margin:0">No students are enrolled in this section yet.</p>`}</div>`;
+  } else {
+    const list = [...tab[2]].sort((a, b) => Date.parse(a.updated_at) - Date.parse(b.updated_at));
+    body = `<div class="card">${list.length ? `<div class="scroll"><table><thead><tr><th>Name</th><th>Program and year</th><th>Student no.</th><th>${tab[0] === "waiting" ? "Sent" : "Changed"}</th><th>Status</th><th></th></tr></thead><tbody>
+      ${list.map((s) => { const mine = studentsWaitingMe().includes(s);
+        return `<tr><td><b>${esc(stuName(s))}</b><div class="small muted">${esc(s.email)}</div></td><td>${esc(s.program)} · ${ORDINAL[s.year_level]} Year<div class="small muted">${esc(s.department)}</div></td>
+        <td>${s.student_no ? `<span class="mono">${esc(s.student_no)}</span>` : `<span class="chip none">New student</span>`}</td><td class="small">${esc(stuDate(s.updated_at))}</td>
+        <td>${stuChip(s)}${s.note ? `<div class="small muted">${esc(s.note)}</div>` : ""}</td>
+        <td><div class="actions"><button type="button" class="btn${mine ? " primary" : ""}" data-sturev="${esc(s.user_id)}">${mine ? "Review" : "Details"}</button></div></td></tr>`; }).join("")}</tbody></table></div>`
+      : `<p class="empty" style="margin:0">${tab[0] === "waiting" ? "No registrations are waiting." : tab[0] === "back" ? "No registrations were sent back." : "No inactive students."}</p>`}</div>`;
+  }
+  page.innerHTML = `${head("Students", `${who} · ${how}`)}
+    <div class="card" style="gap:8px"><div class="pills">${tabs.map(([k, l, xs]) => `<button type="button" class="pill" data-stutab="${k}" aria-pressed="${tab[0] === k}">${esc(l)}<small>${xs.length}</small></button>`).join("")}</div></div>
+    ${body}`;
+}
+function openStudent(uid, msg = "") {
+  const s = students.find((x) => x.user_id === uid);
+  const el = $("studentPanel");
+  if (!s) { el.hidden = true; return; }
+  const p = DATA.programs[s.program] || { name: s.program };
+  const reg = me.role === "registrar", mine = studentsWaitingMe().includes(s);
+  const full = s.status !== "approved" && students.filter((x) => x.section === s.section && x.status === "approved").length >= 50;
+  const row = (k, v) => `<dt>${esc(k)}</dt><dd>${v}</dd>`;
+  el.hidden = false;
+  el.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="stuTitle">
+    <div class="headrow"><h2 id="stuTitle">${esc(stuName(s))}</h2>${stuChip(s)}</div>
+    <dl class="stufacts">${row("Program", esc(p.name))}${row("Year level", `${ORDINAL[s.year_level]} Year · Section ${esc(s.section)}`)}
+      ${row("Student no.", s.student_no ? `<span class="mono">${esc(s.student_no)}</span>` : "None yet (new student)")}
+      ${row("Sex", esc(s.sex))}${row("Birthdate", esc(stuDate(s.birthdate)))}${row("Mobile", esc(s.mobile))}${row("Address", esc(s.address))}${row("Email", esc(s.email))}
+      ${row("Sent", esc(stuDate(s.created_at)))}${s.chair_at ? row("Chair approved", `${esc(stuDate(s.chair_at))} · ${esc((s.chair_by || "").split("@")[0])}`) : ""}
+      ${s.approved_at ? row("Registrar approved", `${esc(stuDate(s.approved_at))} · ${esc((s.approved_by || "").split("@")[0])}`) : ""}
+      ${s.note ? row(s.status === "inactive" ? "Reason" : "Sent back because", esc(s.note)) : ""}</dl>
+    ${mine ? `${reg && s.status === "pending" ? `<p class="msg warn" style="margin:0">The chair has not checked this registration yet. You can still approve it.</p>` : ""}
+      ${full ? `<p class="msg bad" style="margin:0">Section ${esc(s.section)} already has 50 students.</p>` : ""}
+      ${reg ? `<label>Student number<input id="stuNo" value="${esc(s.student_no || "")}" placeholder="Leave blank to give the next number"></label>` : ""}
+      <label>Reason, if you send it back<textarea id="stuNote" placeholder="For example: Please type your full middle name."></textarea></label>
+      <div class="actions"><button type="button" class="btn primary" data-studo="approve" data-uid="${esc(s.user_id)}"${full && reg ? " disabled" : ""}>${reg ? "Approve and enroll" : "Approve"}</button>
+        <button type="button" class="btn danger" data-studo="reject" data-uid="${esc(s.user_id)}">Send back</button>
+        <button type="button" class="btn" data-studo="close">Close</button></div>`
+    : reg && s.status === "approved" ? `<details><summary class="small">The student changed program</summary>
+        <p class="small muted">The student becomes inactive and leaves the classes of this semester. The record stays.</p>
+        <label>Reason<textarea id="stuNote" placeholder="For example: Shifted to AB Communication."></textarea></label>
+        <div class="actions"><button type="button" class="btn danger" data-studo="deactivate" data-uid="${esc(s.user_id)}">Make inactive</button></div></details>
+        <div class="actions"><button type="button" class="btn" data-studo="close">Close</button></div>`
+    : `<div class="actions"><button type="button" class="btn" data-studo="close">Close</button></div>`}
+    <p class="msg bad" id="stumsg"${msg ? "" : " hidden"}>${esc(msg)}</p></div>`;
+}
+document.addEventListener("click", async (ev) => {
+  if (ev.target.id === "studentPanel") { $("studentPanel").hidden = true; return; }
+  const t = ev.target.closest("[data-stutab], [data-sturev], [data-studo]");
+  if (!t) return;
+  const ds = t.dataset;
+  if (ds.stutab) { state.stuTab = ds.stutab; render(); return; }
+  if (ds.sturev) { openStudent(ds.sturev); return; }
+  if (ds.studo === "close") { $("studentPanel").hidden = true; return; }
+  const note = $("stuNote")?.value.trim() || null;
+  if (ds.studo === "reject" && !note) { openStudent(ds.uid, "Write why it is sent back. The student sees it."); $("stuNote")?.focus(); return; }
+  if (ds.studo === "deactivate" && !window.confirm("Make this student inactive? They can no longer open the Student Portal.")) return;
+  t.disabled = true;
+  const { data, error } = ds.studo === "deactivate" ? await sb.rpc("deactivate_student", { uid: ds.uid, note })
+    : await sb.rpc("review_student", { uid: ds.uid, decision: ds.studo, note, p_student_no: $("stuNo")?.value.trim() || null });
+  if (error) { openStudent(ds.uid, sbMessage(error)); return; }
+  await sbLoad.students();
+  $("studentPanel").hidden = true;
+  const s = students.find((x) => x.user_id === ds.uid);
+  toast(data === "approved" ? `${stuName(s)} is enrolled in ${s.section} as ${s.student_no}.` : data === "chair_ok" ? `Approved. ${stuName(s)} now waits for the Registrar.`
+    : data === "rejected" ? `Sent back to ${stuName(s)}.` : `${stuName(s)} is now inactive.`);
+  render();
+});
+
+document.addEventListener("change", (ev) => { if (ev.target.id === "stuSecSel") { state.stuSection = ev.target.value; render(); } });
 // ===== Courses =====
 function renderCourses(page) {
   if (unitScope()) return renderGE(page, "courses");
@@ -3285,7 +3433,7 @@ document.addEventListener("keydown", (ev) => {
   }
   if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches?.("article.ocard.tap")) { ev.preventDefault(); ev.target.click(); return; }
   if (ev.key === "Escape" && (flyKey || userMenuOpen)) { const k = flyKey; setFly(null); setUserMenu(false); document.querySelector(k ? `[data-flyout="${k}"]` : ".avatar")?.focus(); }
-  if (ev.key === "Escape") { if (printJob) { printJob = null; renderPrintPanel(); } $("publishPanel").hidden = true; $("submitPanel").hidden = true; }
+  if (ev.key === "Escape") { if (printJob) { printJob = null; renderPrintPanel(); } $("publishPanel").hidden = true; $("submitPanel").hidden = true; $("studentPanel").hidden = true; }
 });
 document.addEventListener("change", async (ev) => {
   const id = ev.target.id;

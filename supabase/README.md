@@ -20,7 +20,7 @@ The scheduling page in `web/index.html` signs people in with Supabase and limits
 
 1. **Database.** In Supabase, open **SQL Editor → New query**, paste all of `supabase/setup.sql`, and click **Run**. This creates the tables and rules, loads the faculty and classes, gives the Registrar's email full access. It is safe to run again.
 2. **Your login.** Open **Authentication → Users → Add user → Create new user**. Enter the Registrar's email and a password, and tick **Auto Confirm User**.
-3. **Close public sign-up** (recommended). Open **Authentication → Sign In / Providers** and turn off **Allow new users to sign up**. Accounts are then created only by you. An account with no role can sign in but sees nothing either way.
+3. **Let students sign up.** Open **Authentication → Sign In / Providers**. Keep **Allow new users to sign up** on, so students can make their own accounts on the Student Portal, and turn off **Confirm email**, so they can sign in right away (the free plan sends only a few emails an hour). This is safe: a new account sees nothing until its department chair and the Registrar approve it, and it never sees the staff page.
 4. **Host the page.** On [Vercel](https://vercel.com), choose **Add New → Project**, import `rockylms2026/university-scheduling`, and click **Deploy**. Leave **Root Directory** empty and the framework as **Other**: `vercel.json` tells Vercel to serve the `web` folder as it is, with nothing to install or build.
 5. **Tell Supabase the address.** In **Authentication → URL Configuration**, set **Site URL** to the Vercel address (for example `https://university-scheduling.vercel.app`) and add the same address under **Redirect URLs**. Password-reset emails link there.
 
@@ -51,14 +51,39 @@ A teacher's login is linked to their faculty record, so the page knows which cla
 
 They see **My Classes** (course, section, schedule and room, as a list and as a week) and can print their teaching schedule. They cannot change the schedule, and they do not see the staff list or the requests between departments. A chair, associate dean or dean who also teaches can be given a faculty record too: they then get **My Classes** next to their usual pages. Each faculty record can be linked to one login only.
 
+## Student Portal
+
+Students use the portal at the same address followed by `/student/` (for example `https://laucv-scheduling.vercel.app/student/`). The staff sign-in page links to it.
+
+1. **Sign-up.** The student makes an account with their email and a password, and types their name, sex, birthdate, mobile number, home address, program and year level. Continuing students also type the student number they already have. A section that already has 50 approved students shows as full and cannot be chosen.
+2. **The chair checks it.** The chair of the program's department opens **Students** in the staff page, then **Review**, and approves it or sends it back with a reason. The student sees the reason, corrects the form, and sends it again.
+3. **The Registrar approves it.** The Registrar's approval gives a new student the next number of the school year (2026-00001, 2026-00002, and so on) and enrolls the student in every class of their section. The Registrar can also approve one that the chair has not checked yet, for a department without a chair account.
+
+Once approved, the student sees their number, section and classes on the portal, and teachers see how many students each of their classes has. When a student changes program, the Registrar opens the student under **Students, Enrolled**, then **Details**, and chooses **Make inactive**: the record stays, and the student can no longer use the portal.
+
+Who sees which students: the Registrar and the Dean see all, an associate dean those of their college, a chair those of their department, a teacher those enrolled in their classes, and a student only themselves.
+
+## Demo logins
+
+`setup.sql` adds two demo staff accounts, linked to faculty records of the Department of Psychology:
+
+| Email | Role | Faculty record |
+| --- | --- | --- |
+| demo.teacher@laucv.edu.ph | Teacher | Ms. Angelica P. Tolentino |
+| demo.chair@laucv.edu.ph | Chair of Psychology | Dr. Rowena C. Dalisay |
+
+Make each login in Supabase (**Authentication → Users → Add user → Create new user**, with **Auto Confirm User** ticked) and give it a password. For a demo student, sign up on the Student Portal for AB Psychology. Then approve it as the demo chair, and then as the Registrar.
+
 ## Updating
 
 **When the page asks for it.** If the page says *"The database has not been updated for this version of the page"*, run all of `supabase/setup.sql` again in the SQL Editor, then reload. It keeps every booking, account and setting.
 
 **December 2026 (version 2).** Programs were removed (Tourism and Hospitality Management, Public Administration, Social Work, and the BSEd Social Sciences major) and every program now runs one section per year. The first time `setup.sql` runs on a database older than version 2, the schedule starts over: bookings, chosen teachers, requests and submissions are removed and the schedule is unpublished. Faculty, accounts and settings stay. Later runs keep the schedule. Accounts of people from removed departments stay until you remove them under **Settings, People and roles**.
 
+**December 2026 (version 3).** Students and enrollments for the Student Portal. Run `setup.sql` once. Nothing that exists is changed.
+
 When the data files change, run `python -m scheduler web`, then run the new `supabase/seed.sql` in the SQL Editor and redeploy (Vercel redeploys on every push).
 
 ## Checking the rules
 
-`tests/rls_check.py` runs the access checks against a local Postgres loaded with `setup.sql` (with a small stand-in for Supabase's `auth` schema). Examples: a chair cannot book another department's class or a GE class, and an approval cannot be written except through `decide_ge()`.
+`tests/rls_check.py` runs the access checks against a local Postgres loaded with `setup.sql` (with a small stand-in for Supabase's `auth` schema). Examples: a chair cannot book another department's class or a GE class, an approval cannot be written except through `decide_ge()`, and a student reads only their own record and classes.

@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b2f55">
+<title>LAUCV Student Portal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&display=swap">
+<!--__SUPABASE_JS__-->
+<style>
+/* The student portal: phone first. One column, large touch targets, the same colors as the staff page. */
+:root {
+  --bg: #f4f5f7; --panel: #ffffff; --ink: #172030; --muted: #5a6575; --line: #dde1e7; --line2: #eceff3;
+  --navy: #1b2f55; --accent: #1f3f74; --accent-soft: #e7ecf5;
+  --warn: #8a5a00; --warn-soft: #fff1cc; --bad: #b42318; --bad-soft: #fde4e1; --good: #1b6e40; --good-soft: #dcf2e4;
+  --f: "Roboto", "Segoe UI", system-ui, sans-serif; --mono: "Roboto Mono", ui-monospace, Consolas, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--f); font-size: 15px; line-height: 1.5; -webkit-text-size-adjust: 100%; }
+h1, h2, h3 { margin: 0; font-weight: 500; text-wrap: balance; }
+h1 { font-size: 1.3rem; }
+h2 { font-size: 1.05rem; }
+p { margin: 0; }
+.muted { color: var(--muted); }
+.small { font-size: .85rem; }
+.mono { font-family: var(--mono); }
+
+.hero { background: var(--navy); color: #fff; text-align: center; padding: 28px 16px 64px; }
+.hero img { display: block; width: 84px; height: 84px; margin: 0 auto 10px; border-radius: 50%; box-shadow: 0 0 0 4px rgba(255,255,255,.9), 0 8px 24px rgba(0,0,0,.25); }
+.hero b { display: block; font-size: 1.08rem; }
+.hero span { font-size: .85rem; opacity: .82; }
+.wrap { width: min(560px, 100%); margin: -44px auto 0; padding: 0 12px 40px; display: grid; gap: 14px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px 18px; display: grid; gap: 14px; box-shadow: 0 8px 24px rgba(15,25,45,.08); }
+.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--navy); color: #fff; padding: 10px 14px; padding-top: max(10px, env(safe-area-inset-top)); }
+.top .who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.top img { width: 34px; height: 34px; border-radius: 50%; flex: none; }
+.top b { display: block; font-size: .95rem; line-height: 1.2; }
+.top span { display: block; font-size: .75rem; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top button { flex: none; font: inherit; font-size: .85rem; color: #fff; background: transparent; border: 1px solid rgba(255,255,255,.5); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+.app .wrap { margin-top: 14px; }
+
+form { display: grid; gap: 14px; }
+fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 12px; min-width: 0; }
+legend { font-weight: 500; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 0; margin-bottom: 2px; }
+label { display: grid; gap: 4px; font-size: .88rem; font-weight: 500; min-width: 0; }
+label small { font-weight: 400; color: var(--muted); }
+input, select { font: inherit; font-size: 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 11px 12px; width: 100%; min-width: 0; }
+input:focus, select:focus { outline: none; border-color: var(--accent); background: var(--panel); box-shadow: 0 0 0 3px var(--accent-soft); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 380px) { .two { grid-template-columns: 1fr; } }
+.radios { display: flex; gap: 10px; }
+.radios label { flex: 1; display: flex; align-items: center; gap: 8px; font-weight: 400; border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 10px 12px; cursor: pointer; }
+.radios input { width: auto; margin: 0; accent-color: var(--accent); }
+.btn { font: inherit; font-weight: 500; font-size: 1rem; border-radius: 999px; padding: 12px 18px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; text-align: center; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn:disabled { opacity: .6; cursor: default; }
+.btn.link { border: 0; background: transparent; color: var(--accent); padding: 6px; font-size: .92rem; }
+.msg { border-radius: 8px; padding: 10px 12px; font-size: .9rem; }
+.msg.bad { background: var(--bad-soft); color: var(--bad); }
+.msg.good { background: var(--good-soft); color: var(--good); }
+.msg.warn { background: var(--warn-soft); color: var(--warn); }
+
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.steps li { display: grid; grid-template-columns: 28px 1fr; gap: 10px; position: relative; padding-bottom: 16px; }
+.steps li:last-child { padding-bottom: 0; }
+.steps li::before { content: ""; position: absolute; left: 13px; top: 28px; bottom: 0; width: 2px; background: var(--line); }
+.steps li:last-child::before { display: none; }
+.steps i { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: .8rem; font-weight: 700; background: var(--line2); color: var(--muted); border: 2px solid var(--line); }
+.steps li.done i { background: var(--good); border-color: var(--good); color: #fff; }
+.steps li.now i { background: var(--warn-soft); border-color: #c48a00; color: var(--warn); }
+.steps b { display: block; font-weight: 500; }
+.steps span { font-size: .85rem; color: var(--muted); }
+
+dl.facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font-size: .92rem; }
+dl.facts dt { color: var(--muted); }
+dl.facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.idcard { display: grid; gap: 4px; background: linear-gradient(135deg, var(--navy), #2b4f8a); color: #fff; border-radius: 14px; padding: 18px; }
+.idcard .no { font-family: var(--mono); font-size: 1.25rem; letter-spacing: .04em; }
+.idcard .nm { font-size: 1.1rem; font-weight: 500; }
+.idcard span { font-size: .85rem; opacity: .85; }
+.classes { list-style: none; margin: 0; padding: 0; display: grid; }
+.classes li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px 0; border-top: 1px solid var(--line2); }
+.classes li:first-child { border-top: 0; }
+.classes b { font-family: var(--mono); font-weight: 500; font-size: .88rem; }
+.classes span { grid-column: 1; font-size: .9rem; }
+.classes em { grid-row: 1 / span 2; grid-column: 2; align-self: center; font-style: normal; font-size: .85rem; color: var(--muted); white-space: nowrap; }
+.total { display: flex; justify-content: space-between; font-weight: 500; border-top: 1px solid var(--line); padding-top: 10px; }
+.foot { text-align: center; font-size: .78rem; color: var(--muted); }
+.foot a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const DATA = /*__DATA__*/null;          // programs and course titles, filled in by the build
+const BACKEND = /*__BACKEND__*/null;    // the Supabase project
+const SEAL = /*__SEAL__*/"";
+const BUILD = /*__BUILD__*/"";
+const UNIVERSITY = "Liberal Arts University of Cagayan Valley";
+const REGISTRAR = "Office of the University Registrar";
+const NET_DOWN = "Can't reach the server. If this is a demo, the database may be paused. Please try again in a minute.";
+const NOT_READY = "The student portal is not ready yet. Please try again later, or contact the " + REGISTRAR + ".";
+const DRAFT_KEY = "laucv-registration";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const isNetDown = (e) => /failed to fetch|load failed|networkerror|network request failed|fetch failed|err_network/i.test(String(e?.message ?? e ?? ""))
+  || e?.name === "AuthRetryableFetchError" || e?.status === 0 || e?.status === 503 || e?.status === 540;
+const isMissing = (e) => /could not find the function|does not exist|schema cache|PGRST202|42883|42P01/i.test(`${e?.message || ""} ${e?.code || ""}`);
+const friendly = (e) => isNetDown(e) ? NET_DOWN : isMissing(e) ? NOT_READY : (e?.message || "Something went wrong. Please try again.");
+const ORD = ["", "1st", "2nd", "3rd", "4th"];
+const units1 = (n) => n == null ? "" : `${n} unit${n === 1 ? "" : "s"}`;
+const semName = (n) => n === 2 ? "2nd Semester" : n === 3 ? "Summer" : "1st Semester";
+const fmtDate = (d) => d ? new Date(d + (String(d).length === 10 ? "T00:00:00" : "")).toLocaleDateString("en-PH", { year: "numeric", month: "long", day: "numeric" }) : "";
+
+let sb = null, session = null, student = null, info = { school_year: null, semester: null, full: [] }, flash = null, editing = false;
+
+function shell(inner, withHero = true) {
+  const seal = SEAL ? `<img src="${SEAL}" alt="Seal of the ${esc(UNIVERSITY)}" width="84" height="84">` : "";
+  $("root").innerHTML = withHero
+    ? `<div class="hero">${seal}<b>${esc(UNIVERSITY)}</b><span>Student Portal</span></div><div class="wrap">${inner}${footer()}</div>`
+    : `<div class="app"><div class="top"><div class="who">${SEAL ? `<img src="${SEAL}" alt="" width="34" height="34">` : ""}<div><b>Student Portal</b><span>${esc(UNIVERSITY)}</span></div></div>
+       <button type="button" data-act="signout">Sign out</button></div><div class="wrap">${inner}${footer()}</div></div>`;
+  window.scrollTo(0, 0);
+}
+const footer = () => `<p class="foot">${esc(REGISTRAR)}${BUILD ? ` · Version ${esc(BUILD)}` : ""}<br><a href="../">Staff sign-in</a></p>`;
+const msgHtml = () => { const m = flash; flash = null; return m ? `<p class="msg ${m.kind}" role="status">${esc(m.text)}</p>` : ""; };
+function showMsg(boxId, text, kind = "bad") { const el = $(boxId); if (el) { el.className = `msg ${kind}`; el.textContent = text; el.hidden = false; el.scrollIntoView({ block: "nearest" }); } }
+
+// ---------- signed out ----------
+function showSignIn(email = "") {
+  shell(`<div class="card"><h1>Sign in</h1>${msgHtml()}
+    <form id="signinForm"><label>Email<input id="email" type="email" autocomplete="username" required value="${esc(email)}"></label>
+    <label>Password<input id="pass" type="password" autocomplete="current-password" required></label>
+    <p class="msg bad" id="formMsg" hidden></p>
+    <button class="btn primary" type="submit">Sign in</button></form>
+    <button type="button" class="btn link" data-act="forgot">Forgot your password?</button></div>
+    <div class="card"><h2>New to the portal?</h2><p class="muted small">New and continuing students make an account here. Your department chair and the Registrar approve it, and then you see your classes.</p>
+    <button type="button" class="btn" data-act="signup">Create an account</button></div>`);
+}
+function showForgot(email = "") {
+  shell(`<div class="card"><h1>Reset your password</h1><p class="muted small">We will email you a link to set a new password.</p>${msgHtml()}
+    <form id="forgotForm"><label>Email<input id="email" type="email" autocomplete="username" required value="${esc(email)}"></label>
+    <p class="msg bad" id="formMsg" hidden></p><button class="btn primary" type="submit">Send reset link</button></form>
+    <button type="button" class="btn link" data-act="signin">Back to sign in</button></div>`);
+}
+function showReset() {
+  shell(`<div class="card"><h1>Set a new password</h1><form id="resetForm">
+    <label>New password<input id="pass" type="password" autocomplete="new-password" minlength="8" required></label>
+    <label>Type it again<input id="pass2" type="password" autocomplete="new-password" minlength="8" required></label>
+    <p class="msg bad" id="formMsg" hidden></p><button class="btn primary" type="submit">Save password</button></form></div>`);
+}
+
+// ---------- the registration form (new account, or details for a signed-in login) ----------
+function programOptions(sel) {
+  const byCollege = {};
+  Object.entries(DATA.programs).forEach(([code, p]) => (byCollege[p.college] = byCollege[p.college] || []).push([code, p]));
+  return `<option value="">Choose your program</option>` + Object.entries(byCollege).map(([col, list]) =>
+    `<optgroup label="${esc(DATA.colleges[col] || col)}">${list.map(([code, p]) => `<option value="${esc(code)}"${code === sel ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</optgroup>`).join("");
+}
+function yearOptions(program, sel) {
+  const years = program ? DATA.programs[program].years : [];
+  return `<option value="">${program ? "Choose your year level" : "Choose your program first"}</option>` + years.map((y) => {
+    const full = info.full.includes(`${program} ${y}`);
+    return `<option value="${y}"${full ? " disabled" : ""}${String(y) === String(sel) && !full ? " selected" : ""}>${ORD[y]} Year${full ? " (full)" : ""}</option>`;
+  }).join("");
+}
+function showRegister(newAccount) {
+  const v = student || JSON.parse(localStorage.getItem(DRAFT_KEY) || "null") || {};
+  const val = (k) => esc(v[k] ?? "");
+  const account = newAccount ? `<fieldset><legend>Your account</legend>
+      <label>Email<input id="email" type="email" autocomplete="email" required value="${val("email")}"></label>
+      <div class="two"><label>Password<input id="pass" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label>Type it again<input id="pass2" type="password" autocomplete="new-password" minlength="8" required></label></div>
+      <small class="muted">At least 8 characters.</small></fieldset>` : `<p class="muted small">Signed in as <b>${esc(session.user.email)}</b></p>`;
+  const sent = student?.status === "rejected" ? `<p class="msg warn">Your registration was sent back: ${esc(student.note || "")}. Please correct it and send it again.</p>` : "";
+  const body = `<div class="card"><h1>${newAccount ? "Create your account" : student ? "Edit your registration" : "Complete your registration"}</h1>
+    <p class="muted small">Type your details as they appear on your birth certificate. Your department chair and the Registrar check them before you can see your classes.</p>
+    ${sent}${msgHtml()}
+    <form id="regForm" novalidate>${account}
+    <fieldset><legend>About you</legend>
+      <label>Last name<input id="last" autocomplete="family-name" required value="${val("last_name")}"></label>
+      <div class="two"><label>First name<input id="first" autocomplete="given-name" required value="${val("first_name")}"></label>
+      <label>Middle name (if any)<input id="middle" autocomplete="additional-name" value="${val("middle_name")}"></label></div>
+      <div><label style="margin-bottom:4px">Sex</label><div class="radios">
+        <label><input type="radio" name="sex" value="Male"${v.sex === "Male" ? " checked" : ""}> Male</label>
+        <label><input type="radio" name="sex" value="Female"${v.sex === "Female" ? " checked" : ""}> Female</label></div></div>
+      <label>Birthdate<input id="birth" type="date" required value="${val("birthdate")}" max="${new Date(Date.now() - 14 * 365.25 * 864e5).toISOString().slice(0, 10)}"></label>
+      <label>Mobile number<input id="mobile" type="tel" inputmode="tel" autocomplete="tel" placeholder="09171234567" required value="${val("mobile")}"></label>
+      <label>Home address <small>barangay, town or city, province</small><input id="address" autocomplete="street-address" required value="${val("address")}"></label>
+    </fieldset>
+    <fieldset><legend>Your program</legend>
+      <label>Program<select id="program" required>${programOptions(v.program)}</select></label>
+      <label>Year level<select id="year" required>${yearOptions(v.program, v.year_level)}</select></label>
+      <label>Student number <small>continuing students only. Leave it blank if you are new.</small><input id="sno" inputmode="numeric" placeholder="2024-00123" value="${val("student_no")}"></label>
+    </fieldset>
+    <p class="msg bad" id="formMsg" hidden></p>
+    <button class="btn primary" type="submit">${newAccount ? "Create account and register" : "Send registration"}</button></form>
+    ${newAccount ? `<button type="button" class="btn link" data-act="signin">I already have an account</button>` : student && student.status !== "rejected" ? `<button type="button" class="btn link" data-act="cancelEdit">Cancel</button>` : ""}</div>`;
+  newAccount ? shell(body) : shell(body, false);
+}
+function readForm() {
+  const g = (id) => ($(id)?.value || "").trim();
+  return { email: g("email").toLowerCase(), pass: $("pass")?.value || "", pass2: $("pass2")?.value || "",
+           last_name: g("last"), first_name: g("first"), middle_name: g("middle"), sex: document.querySelector("input[name=sex]:checked")?.value || "",
+           birthdate: g("birth"), mobile: g("mobile"), address: g("address"), program: g("program"), year_level: g("year"), student_no: g("sno") };
+}
+function checkForm(f, newAccount) {
+  if (newAccount) {
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) return "Please type your email.";
+    if (f.pass.length < 8) return "Your password needs at least 8 characters.";
+    if (f.pass !== f.pass2) return "The two passwords are not the same.";
+  }
+  if (!f.last_name || !f.first_name) return "Please type your last name and first name.";
+  if (!f.sex) return "Please choose Male or Female.";
+  if (!f.birthdate) return "Please type your birthdate.";
+  if (!/^(09\d{9}|\+639\d{9})$/.test(f.mobile.replace(/[\s-]/g, ""))) return "Please type a mobile number like 09171234567.";
+  if (!f.address) return "Please type your home address.";
+  if (!f.program) return "Please choose your program.";
+  if (!f.year_level) return "Please choose your year level.";
+  if (f.student_no && !/^\d{4}-\d{5}$/.test(f.student_no)) return "Type the student number like 2024-00123, or leave it blank if you are new.";
+  return "";
+}
+async function sendRegistration(f) {
+  const { error } = await sb.rpc("register_student", {
+    p_last: f.last_name, p_first: f.first_name, p_middle: f.middle_name, p_sex: f.sex, p_birthdate: f.birthdate,
+    p_mobile: f.mobile.replace(/[\s-]/g, ""), p_address: f.address, p_program: f.program, p_year: Number(f.year_level), p_student_no: f.student_no || null });
+  return error;
+}
+
+// ---------- signed in ----------
+async function loadMe() {
+  const [{ data, error }, inf] = await Promise.all([
+    sb.from("students").select("*").eq("user_id", session.user.id).maybeSingle(),
+    sb.rpc("portal_info")]);
+  if (error) throw error;
+  if (inf.error) throw inf.error;
+  info = { full: [], ...(inf.data || {}) };
+  student = data || null;
+}
+async function showHome() {
+  if (!student || editing || student.status === "rejected") return showRegister(false);
+  const s = student, p = DATA.programs[s.program] || { name: s.program };
+  const term = info.school_year ? `School Year ${info.school_year}-${info.school_year + 1}, ${semName(info.semester)}` : "";
+  if (s.status === "inactive") return shell(`<div class="card"><h1>This account is no longer active</h1>
+    <p>Please contact the ${esc(REGISTRAR)}.</p></div>`, false);
+  if (s.status !== "approved") {
+    const chairDone = s.status === "chair_ok";
+    return shell(`<div class="card"><h1>Your registration is waiting for approval</h1>${msgHtml()}
+      <ol class="steps">
+        <li class="done"><i>&#10003;</i><div><b>Registration sent</b><span>${esc(fmtDate(String(s.updated_at).slice(0, 10)))}</span></div></li>
+        <li class="${chairDone ? "done" : "now"}"><i>${chairDone ? "&#10003;" : "2"}</i><div><b>Department chair</b><span>${chairDone ? "Approved" : `The chair of the Department of ${esc(s.department)} checks your details.`}</span></div></li>
+        <li class="${chairDone ? "now" : ""}"><i>3</i><div><b>Registrar</b><span>${chairDone ? "The Registrar gives the final approval and your student number." : "Next, the Registrar gives the final approval."}</span></div></li>
+      </ol>
+      <p class="muted small">You do not need to do anything. Sign in again later to check.</p></div>
+      <div class="card"><h2>What you sent</h2>${facts(s, p)}
+      <button type="button" class="btn" data-act="edit">Edit my registration</button>
+      <p class="muted small">Editing sends your registration back to the start, to be checked again.</p></div>`, false);
+  }
+  let rows = [];
+  const { data, error } = await sb.from("enrollments").select("class_id, classes(course, section)").eq("user_id", s.user_id);
+  if (error) flash = { kind: "bad", text: friendly(error) };
+  rows = (data || []).map((r) => r.classes).filter(Boolean).sort((a, b) => a.course.localeCompare(b.course));
+  const units = rows.reduce((t, c) => t + (DATA.courses[c.course]?.credits || 0), 0);
+  shell(`${msgHtml()}<div class="idcard"><span>${esc(term)}</span><div class="no">${esc(s.student_no)}</div>
+    <div class="nm">${esc(s.last_name)}, ${esc(s.first_name)} ${esc(s.middle_name)}</div>
+    <span>${esc(p.name)} · ${ORD[s.year_level]} Year · Section ${esc(s.section)}</span></div>
+    <div class="card"><h2>My classes this semester</h2>
+    ${rows.length ? `<ul class="classes">${rows.map((c) => `<li><b>${esc(c.course)}</b><span>${esc(DATA.courses[c.course]?.title || "")}</span><em>${units1(DATA.courses[c.course]?.credits)}</em></li>`).join("")}</ul>
+      <div class="total"><span>Total</span><span>${units1(units)}</span></div>` : `<p class="muted">No classes yet.</p>`}
+    <p class="muted small">Your class schedule, study load and grades will appear here soon.</p></div>
+    <div class="card"><h2>My details</h2>${facts(s, p)}<p class="muted small">To correct your details, contact the ${esc(REGISTRAR)}.</p></div>`, false);
+}
+const facts = (s, p) => `<dl class="facts"><dt>Name</dt><dd>${esc(s.last_name)}, ${esc(s.first_name)} ${esc(s.middle_name)}</dd>
+  <dt>Sex</dt><dd>${esc(s.sex)}</dd><dt>Birthdate</dt><dd>${esc(fmtDate(s.birthdate))}</dd><dt>Mobile</dt><dd>${esc(s.mobile)}</dd>
+  <dt>Address</dt><dd>${esc(s.address)}</dd><dt>Email</dt><dd>${esc(s.email)}</dd><dt>Program</dt><dd>${esc(p.name)}</dd>
+  <dt>Year level</dt><dd>${ORD[s.year_level]} Year</dd>${s.student_no ? `<dt>Student no.</dt><dd class="mono">${esc(s.student_no)}</dd>` : ""}</dl>`;
+
+async function enter() {
+  try { await loadMe(); } catch (e) { flash = { kind: "bad", text: friendly(e) }; return shell(`<div class="card">${msgHtml()}<button type="button" class="btn" data-act="signout">Sign out</button></div>`, false); }
+  // Details typed before an email confirmation are sent now.
+  const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
+  if (!student && draft && draft.email === (session.user.email || "").toLowerCase() && !checkForm(draft, false)) {
+    const err = await sendRegistration(draft);
+    if (!err) { localStorage.removeItem(DRAFT_KEY); await loadMe(); } else flash = { kind: "bad", text: friendly(err) };
+  }
+  await showHome();
+}
+
+// ---------- events ----------
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-act]");
+  if (!b) return;
+  const act = b.dataset.act;
+  const email = $("email")?.value || "";
+  if (act === "signin") showSignIn(email);
+  else if (act === "signup") { student = null; showRegister(true); }
+  else if (act === "forgot") showForgot(email);
+  else if (act === "signout") { b.disabled = true; await sb.auth.signOut(); }
+  else if (act === "edit") { editing = true; showRegister(false); }
+  else if (act === "cancelEdit") { editing = false; showHome(); }
+});
+document.addEventListener("change", (ev) => {
+  if (ev.target.id === "program") $("year").innerHTML = yearOptions(ev.target.value, $("year").value);
+});
+document.addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const form = ev.target, btn = form.querySelector("button[type=submit]");
+  btn.disabled = true;
+  try {
+    if (form.id === "signinForm") {
+      const { data, error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("pass").value });
+      if (error) return showMsg("formMsg", isNetDown(error) ? NET_DOWN : /invalid login/i.test(error.message) ? "Wrong email or password." : /not confirmed/i.test(error.message) ? "Please confirm your email first. Open the link we sent you." : error.message);
+      session = data.session; await enter();
+    } else if (form.id === "forgotForm") {
+      const { error } = await sb.auth.resetPasswordForEmail($("email").value.trim(), { redirectTo: location.origin + location.pathname });
+      if (error) return showMsg("formMsg", friendly(error));
+      flash = { kind: "good", text: "If that email has an account, a reset link is on its way. It may take a few minutes." };
+      showSignIn($("email").value.trim());
+    } else if (form.id === "resetForm") {
+      if ($("pass").value !== $("pass2").value) return showMsg("formMsg", "The two passwords are not the same.");
+      const { error } = await sb.auth.updateUser({ password: $("pass").value });
+      if (error) return showMsg("formMsg", friendly(error));
+      history.replaceState(null, "", location.pathname);
+      const { data } = await sb.auth.getSession(); session = data.session;
+      flash = { kind: "good", text: "Password saved." };
+      if (session) await enter(); else showSignIn();
+    } else if (form.id === "regForm") {
+      const newAccount = !session;
+      const f = readForm();
+      const problem = checkForm(f, newAccount);
+      if (problem) return showMsg("formMsg", problem);
+      if (info.full.includes(`${f.program} ${f.year_level}`)) return showMsg("formMsg", `That section is full. Please contact the ${REGISTRAR}.`);
+      if (newAccount) {
+        const { pass, pass2, ...keep } = f;
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(keep));
+        const { data, error } = await sb.auth.signUp({ email: f.email, password: f.pass, options: { emailRedirectTo: location.origin + location.pathname } });
+        if (error) return showMsg("formMsg", isNetDown(error) ? NET_DOWN : /already registered|already exists/i.test(error.message) ? "This email already has an account. Sign in instead." : /signups not allowed|signup is disabled/i.test(error.message) ? `New accounts are closed right now. Please contact the ${REGISTRAR}.` : error.message);
+        if (!data.session) {
+          flash = { kind: "good", text: "Account made. Open the link we emailed you to confirm it, then sign in here. Your registration is sent when you sign in." };
+          return showSignIn(f.email);
+        }
+        session = data.session;
+      }
+      const err = await sendRegistration(f);
+      if (err) {
+        if (newAccount) { await loadMe().catch(() => {}); flash = { kind: "bad", text: friendly(err) }; return showRegister(false); }
+        return showMsg("formMsg", friendly(err));
+      }
+      localStorage.removeItem(DRAFT_KEY);
+      editing = false;
+      await loadMe();
+      flash = { kind: "good", text: "Registration sent." };
+      await showHome();
+    }
+  } catch (e) {
+    showMsg("formMsg", friendly(e));
+  } finally {
+    if (document.body.contains(btn)) btn.disabled = false;
+  }
+});
+
+async function start() {
+  if (!BACKEND || !window.supabase) { $("root").innerHTML = ""; flash = { kind: "bad", text: NET_DOWN }; return showSignIn(); }
+  sb = window.supabase.createClient(BACKEND.url, BACKEND.key);
+  sb.auth.onAuthStateChange((event, s) => {
+    if (event === "PASSWORD_RECOVERY") showReset();
+    else if (event === "SIGNED_OUT") { session = null; student = null; editing = false; showSignIn(); }
+  });
+  try {
+    const inf = await sb.rpc("portal_info");
+    if (!inf.error) info = { full: [], ...(inf.data || {}) };
+    else if (isMissing(inf.error)) flash = { kind: "bad", text: NOT_READY };
+    else if (isNetDown(inf.error)) flash = { kind: "bad", text: NET_DOWN };
+  } catch (e) { flash = { kind: "bad", text: NET_DOWN }; }
+  if (/type=recovery/.test(location.hash)) return showReset();
+  const { data } = await sb.auth.getSession();
+  session = data.session;
+  if (!session) return showSignIn();
+  await enter();
+}
+start();
+</script>
+</body>
+</html>

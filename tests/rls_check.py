@@ -13,8 +13,15 @@ failures = []
 
 def psql(sql, as_email=None):
     pre = ""
-    if as_email is not None:
-        pre = (f"set role authenticated; set request.jwt.claims = '{json.dumps({'email': as_email, 'sub': '00000000-0000-0000-0000-000000000001'})}';")
+    if as_email == "anon":
+        pre = "set role anon;"
+    elif as_email is not None:
+        # Students sign in with their own login id: "student:<n>:<email>".
+        sub = "00000000-0000-0000-0000-000000000001"
+        if as_email.startswith("student:"):
+            _, n, as_email = as_email.split(":", 2)
+            sub = f"00000000-0000-0000-0000-{int(n):012d}"
+        pre = (f"set role authenticated; set request.jwt.claims = '{json.dumps({'email': as_email, 'sub': sub})}';")
     r = subprocess.run(["su", "postgres", "-c", f"psql -X -q -At -v ON_ERROR_STOP=1 -d {DB}"], input=f"begin; {pre} {sql}; commit;",
                        capture_output=True, text=True)
     return r.returncode == 0, (r.stdout + r.stderr).strip()
@@ -236,7 +243,8 @@ expect("nobody renames faculty from the page", False, f"update faculty set name 
 expect("registrar adds staff", True, "insert into staff (email, full_name, role) values ('new@u.edu','New','dean') on conflict do nothing", ADMIN)
 
 # Teachers: a login linked to a faculty record. They read the timetable and change nothing.
-psy_fac = one("select key from faculty where department = 'Psychology' order by key limit 1 offset 1")
+# Offset 3: the demo logins (config.json) link CSBS-P1 and CSBS-P5.
+psy_fac = one("select key from faculty where department = 'Psychology' order by key limit 1 offset 3")
 other_fac = one("select key from faculty where department = 'Communication' order by key limit 1 offset 1")
 expect("registrar adds a teacher linked to a faculty record", True,
        f"insert into staff (email, full_name, role, faculty_key) values ('teacher.psy@u.edu','Teacher','teacher','{psy_fac}') "
@@ -268,7 +276,83 @@ expect("teacher cannot type a specialization", True,
        f"with u as (update faculty set specialization = 'X' where key = '{psy_fac}' returning 1) select count(*) from u", "teacher.psy@u.edu", contains="0")
 expect("a chair can also be linked to a faculty record", True,
        f"update staff set faculty_key = '{other_fac}' where email = 'chair.eco@u.edu' returning faculty_key", ADMIN, contains=other_fac)
-expect("the setup version is recorded", True, "select schema_version >= 2 from settings", contains="t")
+# ---------- students: sign-up, approval by the chair and then the Registrar, enrollment ----------
+A, B, C, D = "student:101:ana@mail.com", "student:102:ben@mail.com", "student:103:cara@mail.com", "student:104:dan@mail.com"
+UID = lambda w: f"00000000-0000-0000-0000-{int(w.split(':')[1]):012d}"
+def reg(program, year, sno="null", mobile="09171234567", last="Cruz"):
+    return (f"select register_student('{last}','Ana','Reyes','Female','2005-03-14','{mobile}','Tuguegarao City, Cagayan',"
+            f"'{program}',{year},{sno})")
+psql("delete from enrollments; delete from students")
+sec = "ABPsych 3"
+n_classes = one(f"select count(*) from classes where section = '{sec}'")
+expect("anyone sees which sections are full before signing in", True, "select portal_info() ->> 'school_year'", "anon", contains="2026")
+expect("anyone else cannot read students", False, "select count(*) from students", "anon")
+expect("a student registers", True, reg("ABPsych", 3), A, contains="pending")
+expect("a wrong mobile number is refused", False, reg("ABPsych", 3, mobile="12345"), B, contains="mobile")
+expect("a program that does not exist is refused", False, reg("BSXYZ", 1), B, contains="program")
+expect("a staff email cannot register as a student", False, reg("ABPsych", 1), "chair.psy@u.edu", contains="staff")
+expect("a continuing student registers with their number", True, reg("ABPsych", 3, "'2024-00007'", last="Bautista"), B, contains="pending")
+expect("a number already taken is refused", False, reg("ABPsych", 2, "'2024-00007'"), C, contains="already registered")
+expect("a badly typed number is refused", False, reg("ABPsych", 2, "'24-7'"), C, contains="like 2024-00123")
+expect("a student reads only their own record", True, "select count(*) || ' ' || min(last_name) from students", A, contains="1 Cruz")
+expect("a student cannot approve themselves", False, "update students set status = 'approved'", A, contains="permission denied")
+expect("a student cannot add a record directly", False,
+       f"insert into students (user_id, email, last_name, first_name, sex, birthdate, mobile, address, program, year_level, section, college, department) "
+       f"values ('{UID(D)}','dan@mail.com','X','Y','Male','2004-01-01','09171234567','X','ABPsych',1,'ABPsych 1','CSBS','Psychology')", D)
+expect("a student cannot approve through the review function", False, f"select review_student('{UID(A)}','approve')", A)
+expect("a student reads no timetable or staff before approval", True,
+       "select (select count(*) from classes) + (select count(*) from staff) + (select count(*) from bookings)", A, contains="0")
+expect("the Psychology chair sees the registrations of Psychology", True, "select count(*) from students", "chair.psy@u.edu", contains="2")
+expect("the Communication chair sees none of them", True, "select count(*) from students", "chair.eco@u.edu", contains="0")
+expect("the CSBS associate dean sees them", True, "select count(*) from students", "adean.css@u.edu", contains="2")
+expect("the Communication chair cannot approve a Psychology student", False, f"select review_student('{UID(A)}','approve')", "chair.eco@u.edu")
+expect("the associate dean does not approve registrations", False, f"select review_student('{UID(A)}','approve')", "adean.css@u.edu")
+expect("the Psychology chair approves first", True, f"select review_student('{UID(A)}','approve')", "chair.psy@u.edu", contains="chair_ok")
+expect("the chair cannot approve twice", False, f"select review_student('{UID(A)}','approve')", "chair.psy@u.edu", contains="Registrar")
+expect("the chair cannot give the final approval", True, f"select status from students where user_id = '{UID(A)}'", contains="chair_ok")
+expect("sending back needs a reason", False, f"select review_student('{UID(B)}','reject')", "chair.psy@u.edu", contains="why")
+expect("the chair sends one back with a reason", True, f"select review_student('{UID(B)}','reject','Please use your full middle name')", "chair.psy@u.edu", contains="rejected")
+expect("the student sees the reason", True, "select status || ': ' || note from students", B, contains="rejected: Please use your full middle name")
+expect("the student corrects it and sends it again", True, reg("ABPsych", 3, "'2024-00007'", last="Bautista"), B, contains="pending")
+expect("the Registrar approves and a new student gets the next number", True,
+       f"select review_student('{UID(A)}','approve'); select student_no || ' ' || status from students where user_id = '{UID(A)}'", ADMIN, contains="2026-00001 approved")
+expect("the approved student is enrolled in every class of the section", True,
+       f"select count(*) from enrollments where user_id = '{UID(A)}'", contains=n_classes)
+expect("the Registrar may approve one the chair has not seen, and a continuing student keeps their number", True,
+       f"select review_student('{UID(B)}','approve'); select student_no from students where user_id = '{UID(B)}'", ADMIN, contains="2024-00007")
+expect("an approved registration cannot be changed by the student", False, reg("ABPsych", 2), A, contains="already registered")
+expect("a student reads their own classes only", True, "select count(*) from classes", A, contains=n_classes)
+expect("a student reads their own enrollments only", True, "select count(distinct user_id) || ' ' || count(*) from enrollments", A, contains=f"1 {n_classes}")
+expect("a student still reads no staff or bookings", True, "select (select count(*) from staff) + (select count(*) from bookings)", A, contains="0")
+cls_a = one(f"select id from classes where section = '{sec}' and not is_ge order by id limit 1")
+psql(f"insert into teacher_changes (class_id, sem, teacher) values ('{cls_a}', 1, '{psy_fac}') on conflict (class_id) do update set teacher = excluded.teacher")
+expect("a teacher reads the students of the classes they teach", True, "select count(*) from students", "teacher.psy@u.edu", contains="2")
+expect("a teacher reads the enrollments of their own classes only", True, "select count(distinct class_id) from enrollments", "teacher.psy@u.edu", contains="1")
+expect("a teacher sees the size of their own class only", True, "select count(*) || ' ' || max(students) from class_sizes()", "teacher.psy@u.edu", contains="1 2")
+expect("a chair sees the size of every class", True, "select count(*) from class_sizes()", "chair.eco@u.edu", contains=n_classes)
+expect("a student sees no class sizes", True, "select count(*) from class_sizes()", A, contains="0")
+psql(f"delete from teacher_changes where class_id = '{cls_a}'")
+expect("a teacher no longer reads them once the class is given to someone else", True, "select count(*) from students", "teacher.psy@u.edu", contains="0")
+expect("a teacher cannot approve registrations", False, f"select review_student('{UID(C)}','approve')", "teacher.psy@u.edu")
+# A full section: 50 approved students.
+psql("""insert into students (user_id, email, student_no, last_name, first_name, sex, birthdate, mobile, address, program, year_level,
+  section, college, department, status) select ('00000000-0000-0000-0001-' || lpad(g::text, 12, '0'))::uuid, 'full' || g || '@mail.com',
+  '2026-1' || lpad(g::text, 4, '0'), 'Full', 'S' || g, 'Male', '2006-01-01', '09170000000', 'X', 'ABC', 1, 'ABC 1', 'CSBS', 'Communication', 'approved'
+  from generate_series(1, 50) g""")
+expect("a full section shows as full on the sign-up form", True, "select portal_info() -> 'full'", "anon", contains="ABC 1")
+expect("nobody can register for a full section", False, reg("ABC", 1), C, contains="full")
+expect("another section is still open", True, reg("ABC", 2), C, contains="pending")
+psql(f"update students set section = 'ABC 1', year_level = 1 where user_id = '{UID(C)}'")
+expect("the Registrar cannot approve a 51st student", False, f"select review_student('{UID(C)}','approve')", ADMIN, contains="50")
+# Change of program: the Registrar makes the student inactive.
+expect("a chair cannot make a student inactive", False, f"select deactivate_student('{UID(A)}')", "chair.psy@u.edu")
+expect("the Registrar makes a student inactive after a change of program", True,
+       f"select deactivate_student('{UID(A)}','Shifted to AB Communication'); select status || ' ' || (select count(*) from enrollments where user_id = '{UID(A)}') from students where user_id = '{UID(A)}'",
+       ADMIN, contains="inactive 0")
+expect("the record of an inactive student stays", True, f"select student_no from students where user_id = '{UID(A)}'", ADMIN, contains="2026-00001")
+expect("an inactive student cannot register again", False, reg("ABC", 2), A, contains="already registered")
+expect("an inactive student reads no classes", True, "select count(*) from classes", A, contains="0")
+expect("the setup version is recorded", True, "select schema_version >= 3 from settings", contains="t")
 
 print(f"\n{len(failures)} failed" if failures else "\nAll access rules behave as intended.")
 sys.exit(1 if failures else 0)

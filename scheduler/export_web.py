@@ -1,6 +1,7 @@
 """The hosted version: the scheduling page backed by Supabase, with logins and roles.
 
   web/index.html           the page (static; host it on Vercel, Netlify, or GitHub Pages)
+  web/student/index.html   the student portal: sign-up, approval status, enrolled classes
   supabase/seed.sql        faculty and classes of the semester, from the data files
   supabase/setup.sql       schema.sql + seed.sql + first admin;
                            paste it once into the Supabase SQL Editor
@@ -21,13 +22,15 @@ WEB_DIR = ROOT / "web"
 SUPABASE_DIR = ROOT / "supabase"
 SUPABASE_JS = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"
 CONFIG_PATH = SUPABASE_DIR / "config.json"
+PORTAL_TEMPLATE = Path(__file__).resolve().parent / "portal_template.html"
 
 # The version of the database setup this page needs. Raise it whenever schema.sql changes something the
 # page relies on: setup.sql records it as its last step, and the page asks the Registrar to run setup.sql
 # again while the database holds an older number.
 #   1  the teacher role and staff.faculty_key (My Classes)
 #   2  programs removed, one section per year level: the schedule starts over once (schema.sql)
-SCHEMA_VERSION = 2
+#   3  students and enrollments (the student portal: sign-up, approval by the chair and the Registrar)
+SCHEMA_VERSION = 3
 
 
 def q(v) -> str:
@@ -139,6 +142,31 @@ delete from public.classes where sem = {sem} and id not in (select id from {ids}
 
 # Requests are made by the chairs, to departments that have submitted. Earlier versions of this setup
 # sent requests by themselves; take those back.
+# Enrolled students follow the classes of their section when the classes change.
+ENROLLMENT_SYNC = """-- Enrolled students take every class of their section, and only those.
+insert into public.enrollments (user_id, class_id)
+  select s.user_id, c.id from public.students s join public.classes c on c.section = s.section where s.status = 'approved'
+  on conflict do nothing;
+delete from public.enrollments e using public.students s, public.classes c
+  where e.user_id = s.user_id and e.class_id = c.id and (c.section <> s.section or s.status <> 'approved');
+"""
+
+
+def demo_sql(cfg: dict) -> str:
+    """Staff rows for the demo logins (config.json demo_logins). The logins themselves are made in Supabase."""
+    out = []
+    for d in cfg.get("demo_logins") or []:
+        fk = d.get("faculty")
+        link = (f"case when exists (select 1 from public.staff x where x.faculty_key = f.key) then null else f.key end")
+        out.append(f"insert into public.staff (email, full_name, role, college, department, faculty_key)\n"
+                   f"  select {q(d['email'].lower())}, f.name, {q(d['role'])}, "
+                   f"{'f.college' if d['role'] in ('chair', 'associate_dean') else 'null'}, "
+                   f"{'f.department' if d['role'] == 'chair' else 'null'}, {link}\n"
+                   f"  from public.faculty f where f.key = {q(fk)}\n  on conflict (email) do nothing;")
+    return ("-- Demo logins: a teacher and a chair, linked to their faculty records. Make the logins in\n"
+            "-- Supabase (Authentication, Users, Add user) with these emails.\n" + "\n".join(out) + "\n") if out else ""
+
+
 DEFAULT_REQUESTS = """-- Remove requests that an earlier setup sent by itself (chairs now ask instructors of submitted departments).
 delete from public.ge_decisions where class_id in (select class_id from public.ge_requests where requested_by = 'setup');
 delete from public.ge_requests where requested_by = 'setup';
@@ -163,7 +191,7 @@ def write_web(uni: University, semester: int = 1) -> list[Path]:
     stamp = (f"-- Last step: record the version of this setup, so the page knows the database is up to date.\n"
              f"update public.settings set schema_version = {SCHEMA_VERSION} where id = 1;\n")
     setup = "\n".join(["-- Class Scheduling: run this once in the Supabase SQL Editor (it is safe to run again).",
-                       (SUPABASE_DIR / "schema.sql").read_text(), seed, first, DEFAULT_REQUESTS, stamp])
+                       (SUPABASE_DIR / "schema.sql").read_text(), seed, ENROLLMENT_SYNC, first, demo_sql(cfg), DEFAULT_REQUESTS, stamp])
     (SUPABASE_DIR / "setup.sql").write_text(setup)
 
     data = json.dumps(planner_data(uni, semester), separators=(",", ":")).replace("</", "<\\/")
@@ -177,4 +205,19 @@ def write_web(uni: University, semester: int = 1) -> list[Path]:
             .replace("<!--__SUPABASE_JS__-->", f'<script src="{SUPABASE_JS}"></script>'))
     WEB_DIR.mkdir(exist_ok=True)
     (WEB_DIR / "index.html").write_text(html)
-    return [WEB_DIR / "index.html", SUPABASE_DIR / "seed.sql", SUPABASE_DIR / "setup.sql"]
+
+    full = planner_data(uni, semester)
+    portal = {"colleges": full["colleges"],
+              "programs": {code: {"name": p["name"], "college": p["college"],
+                                  "years": sorted({full["sections"][s]["year"] for s in p["sections"]})}
+                           for code, p in full["programs"].items()},
+              "courses": {code: {"title": c["title"], "credits": c["credits"]} for code, c in full["courses"].items()}}
+    page = (PORTAL_TEMPLATE.read_text()
+            .replace("/*__DATA__*/null", json.dumps(portal, separators=(",", ":")).replace("</", "<\\/"))
+            .replace('/*__SEAL__*/""', json.dumps(seal_data_url()))
+            .replace("/*__BACKEND__*/null", backend)
+            .replace('/*__BUILD__*/""', json.dumps(build_label()))
+            .replace("<!--__SUPABASE_JS__-->", f'<script src="{SUPABASE_JS}"></script>'))
+    (WEB_DIR / "student").mkdir(exist_ok=True)
+    (WEB_DIR / "student" / "index.html").write_text(page)
+    return [WEB_DIR / "index.html", WEB_DIR / "student" / "index.html", SUPABASE_DIR / "seed.sql", SUPABASE_DIR / "setup.sql"]
