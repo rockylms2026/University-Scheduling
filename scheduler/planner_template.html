@@ -199,6 +199,7 @@ dl.about dd { margin: 0; }
 .conf-item.warn .ty { color: var(--warn); }
 .empty { color: var(--muted); font-size: .86rem; padding: 6px 0; }
 .teach .topbar .search { visibility: hidden; }
+.treasury #semSel, .treasury #aySel { display: none; }
 .mycards { display: none; gap: 8px; }
 .mycls { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 4px; }
 @media (max-width: 760px) { .mylist { display: none; } .mycards { display: grid; } }
@@ -322,6 +323,15 @@ dl.about dd { margin: 0; }
 .dialog label, .form label { display: grid; gap: 3px; font-size: .8rem; color: var(--muted); font-weight: 500; }
 .dialog input, .form input { font: inherit; font-size: .9rem; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
 .stusel { max-width: 340px; }
+.paystats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.paystats .card { gap: 2px; }
+.paystats b { font-size: 1.15rem; font-weight: 500; }
+.payform { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 220px)); gap: 12px; }
+.paycal { display: grid; grid-template-columns: 64px repeat(6, minmax(40px, 64px)); gap: 6px; align-items: center; }
+.paycal > b { font-size: .74rem; font-weight: 500; color: var(--muted); text-align: center; text-transform: uppercase; letter-spacing: .04em; }
+.paycal .pill { padding: 6px 0; border-radius: 8px; text-align: center; }
+.paycal .pill small { display: block; margin: 0; }
+.paycal .pill:disabled { opacity: .4; cursor: default; }
 .stufacts { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin: 0; font-size: .88rem; }
 .stufacts dt { color: var(--muted); }
 .stufacts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
@@ -699,8 +709,8 @@ const PART = { Lec: "Lecture", Lab: "Laboratory", PE: "PE", NSTP: "CWTS", Superv
 const COLLEGE_KEYS = ["CSBS", "CILS", "CBAPA", "COE"];
 const SCOPES = [["ALL", "All colleges"], ["CSBS", "CSBS"], ["CILS", "CILS"], ["CBAPA", "CBAPA"], ["COE", "COE"], ["GE", "GE Department"], ["RE", "Religious Education"]];
 const VIEWS = [["home", "Home"], ["dashboard", "Dashboard"], ["timetable", "Timetable"], ["faculty", "Faculty Loads"], ["profiles", "Faculty Profiles"], ["rooms", "Rooms"], ["sections", "Sections"],
-               ["courses", "Courses"], ["conflicts", "Conflicts"], ["approvals", "Approvals"], ["availability", "GE Availability"], ["submissions", "Submissions"], ["reports", "Reports"], ["org", "Organization"], ["settings", "Settings"], ["myclasses", "My Classes"], ["students", "Students"]];
-const ROLE_NAME = { registrar: "Registrar", dean: "Dean", associate_dean: "Associate Dean", chair: "Department Chair", ge_coordinator: "GE Coordinator", re_coordinator: "Religious Education Coordinator", teacher: "Teacher" };
+               ["courses", "Courses"], ["conflicts", "Conflicts"], ["approvals", "Approvals"], ["availability", "GE Availability"], ["submissions", "Submissions"], ["reports", "Reports"], ["org", "Organization"], ["settings", "Settings"], ["myclasses", "My Classes"], ["students", "Students"], ["payments", "Exam Payments"]];
+const ROLE_NAME = { registrar: "Registrar", dean: "Dean", associate_dean: "Associate Dean", chair: "Department Chair", ge_coordinator: "GE Coordinator", re_coordinator: "Religious Education Coordinator", teacher: "Teacher", treasurer: "Treasurer" };
 const TYPE_LABEL = { lec: "Lecture (major)", lab: "Laboratory block (3 h)", ge: "General education", pe: "PE", cwts: "CWTS (Saturday)", prac: "Practicum supervision" };
 const INTRO = new Set(DATA.intro || []);
 const $ = (id) => document.getElementById(id);
@@ -795,6 +805,9 @@ const specOf = (k) => specs[k] ?? DATA.teachers[k]?.spec ?? "";
 const isAdmin = () => me.role === "registrar" || me.role === "dean";
 // Teachers schedule nothing: they see My Classes (the classes of their faculty record) and their account.
 const isTeacher = () => !!BACKEND && me.role === "teacher";
+// The Treasurer marks exam payments only: they see Exam Payments and their account.
+const isTreasurer = () => !!BACKEND && me.role === "treasurer";
+const canPay = () => !!BACKEND && (me.role === "treasurer" || me.role === "registrar");
 const myFaculty = () => (me.faculty && DATA.teachers[me.faculty] ? me.faculty : null);
 const progDept = (section) => DATA.programs[DATA.sections[section].program].dept;
 const chairDept = () => (BACKEND && me.role === "chair" ? me.department : null);
@@ -971,6 +984,21 @@ const sbLoad = {
     dbStale = classesStale || schemaOld;
     pubStatus = s.published_at ? { at: s.published_at, by: s.published_by } : null;
   },
+  payments: async () => {
+    if (!canPay()) return;
+    try {
+      const [periods, days, visits, paid] = await Promise.all([sbAll(sb.from("exam_periods").select("*")), sbAll(sb.from("visit_days").select("*").order("day")),
+        sbEvery(() => sb.from("visit_bookings").select("*").order("user_id").order("period")), sbEvery(() => sb.from("exam_payments").select("*").order("user_id").order("period"))]);
+      pay.periods = Object.fromEntries(periods.map((r) => [r.period, r]));
+      pay.days = days; pay.visits = visits;
+      pay.paid = Object.fromEntries(paid.map((r) => [`${r.user_id}|${r.period}`, r]));
+      if (isTreasurer()) pay.students = await sbEvery(() => sb.from("students").select("user_id, student_no, last_name, first_name, middle_name, program, year_level, section, status")
+        .eq("status", "approved").order("last_name").order("first_name").order("user_id"));
+    } catch (e) {
+      if (isNetDown(e)) throw e;
+      Object.assign(pay, { periods: {}, days: [], visits: [], paid: {} });     // a database older than version 6
+    }
+  },
   staff: async () => { if (isAdmin()) staffList = await sbAll(sb.from("staff").select("*").order("email")); },
   instructor_requests: async () => {
     instrRequests = {};
@@ -1032,6 +1060,8 @@ async function enter(session) {
     window._sbChannel = sb.channel("schedule");
     ["bookings", "teacher_changes", "ge_requests", "ge_decisions", "ge_teachers", "settings", "staff", "submissions", "instructor_requests", "faculty", "students"].forEach((t) =>
       window._sbChannel.on("postgres_changes", { event: "*", schema: "public", table: t }, () => sbRefresh(t)));
+    ["exam_periods", "visit_days", "visit_bookings", "exam_payments"].forEach((t) =>
+      window._sbChannel.on("postgres_changes", { event: "*", schema: "public", table: t }, () => sbRefresh("payments")));
     window._sbChannel.subscribe();
   }
 }
@@ -1391,6 +1421,7 @@ const ICON = {
   schedule: svg('<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M7.5 13.5h3M13.5 13.5h3M7.5 17h3"/>'),
   faculty: svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-6 6.5-6s5.9 2.4 6.5 6M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c2 .8 3.2 2.8 3.5 5.7"/>'),
   rooms: svg('<path d="M4 21V5.5L12 3v18M12 7l8 2v12M2.5 21h19M7 8h2M7 12h2M7 16h2M15 12h2M15 16h2"/>'),
+  cash: svg('<rect x="2.5" y="6" width="19" height="12" rx="1.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/>'),
   student: svg('<path d="M2.5 9 12 4.5 21.5 9 12 13.5z"/><path d="M6.5 11v5c1.5 1.6 3.4 2.5 5.5 2.5s4-.9 5.5-2.5v-5M21.5 9v5.5"/>'),
   review: svg('<path d="M9 3.5h6a1 1 0 0 1 1 1V6H8V4.5a1 1 0 0 1 1-1z"/><path d="M8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2"/><path d="m9 13.5 2 2 4-4.5"/>'),
   org: svg('<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="2.5" y="16" width="6" height="5" rx="1"/><rect x="9" y="16" width="6" height="5" rx="1"/><rect x="15.5" y="16" width="6" height="5" rx="1"/><path d="M12 8v8M5.5 16v-3.5h13V16"/>'),
@@ -1410,14 +1441,15 @@ function navGroups() {
   const name = Object.fromEntries(VIEWS);
   const g = (key, label, icon, keys, bottom) => ({ key, label, icon, bottom, views: keys.filter(has).map((k) => [k, name[k]]) });
   if (isTeacher()) return [g("myclasses", "My Classes", "schedule", ["myclasses"]), g("settings", "Settings", "settings", ["settings"], true)];
+  if (isTreasurer()) return [g("payments", "Exam Payments", "cash", ["payments"]), g("settings", "Settings", "settings", ["settings"], true)];
   return [g("home", "Home", "home", ["home"]), BACKEND && myFaculty() && g("myclasses", "My Classes", "faculty", ["myclasses"]), g("dashboard", "Dashboard", "dashboard", ["dashboard"]),
     g("schedule", "Scheduling", "schedule", ["timetable", "sections", "courses"]), g("faculty", "Faculty", "faculty", ["profiles", "faculty", "availability"]),
-    g("rooms", "Rooms", "rooms", ["rooms"]), g("review", "Review", "review", ["conflicts", "approvals", "submissions"]), studentOffice() && g("students", "Students", "student", ["students"]),
+    g("rooms", "Rooms", "rooms", ["rooms"]), g("review", "Review", "review", ["conflicts", "approvals", "submissions"]), studentOffice() && g("students", "Students", "student", ["students"]), canPay() && g("payments", "Exam Payments", "cash", ["payments"]),
     g("reports", "Reports", "reports", ["reports"]), g("org", "Organization", "org", ["org"]), g("settings", "Settings", "settings", ["settings"], true)].filter((x) => x && x.views.length);
 }
 const VIEW_NOTE = { timetable: "Book times, rooms and teachers", sections: "Each section's week", courses: "Every class of a course",
   faculty: "Teaching load of each instructor", profiles: "Rank, duties and classes", availability: "Free instructors for borrowed GE", conflicts: "Clashes and broken rules",
-  approvals: "Borrowed GE bookings", submissions: "Which departments are done", students: "Registrations and enrolled students" };
+  approvals: "Borrowed GE bookings", submissions: "Which departments are done", students: "Registrations and enrolled students", payments: "Treasurer visits before exams" };
 let flyKey = null, userMenuOpen = false, flyCounts = {}, flyTimer = null;
 const canHover = matchMedia("(hover: hover) and (pointer: fine)").matches;
 // Open a group's panel (or close it, with null) without redrawing the page.
@@ -1467,10 +1499,11 @@ function renderShell() {
   const scopes = allowedScopes();
   setHTML($("scopeSel"), SCOPES.filter(([k]) => scopes.includes(k)).map(([k, l]) => `<option value="${k}"${state.scope === k ? " selected" : ""}>${esc(chairDept() ? `${l} · ${chairDept()}` : l)}</option>`).join(""));
   $("scopeSel").disabled = scopes.length < 2;
-  const teach = isTeacher();
+  const teach = isTeacher() || isTreasurer();          // the Treasurer sees as little as a teacher
   $("scopeSel").hidden = teach;
   document.body.classList.toggle("teach", teach);      // hides the search and the college filter (styles)
-  document.querySelector(".brand span").textContent = teach ? "Class Scheduling · Faculty" : "Class Scheduling · Registrar";
+  document.body.classList.toggle("treasury", isTreasurer());   // also the semester and school year
+  document.querySelector(".brand span").textContent = isTreasurer() ? "Office of the Treasurer" : teach ? "Class Scheduling · Faculty" : "Class Scheduling · Registrar";
   const nConf = conflictsInScope().filter((c) => c.sev === "bad").length;
   const unsched = DATA.classes.filter(classInScope).reduce((a, c) => a + c.meetings.filter((m) => !bookings[`${c.id}|${m.part}`]).length, 0);
   const nMine = BACKEND ? DATA.classes.filter((c) => { const a = approvalOf(c); return a && needsMe(c, a); }).length : 0;
@@ -1496,6 +1529,7 @@ function renderShell() {
       <button type="button" data-view="settings">Settings and password</button><button type="button" data-auth="signout">Sign out</button></div>`);
   const pubOk = !BACKEND || isAdmin();
   const when = (iso) => iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "—";
+  if (isTreasurer()) { setHTML($("footer"), `<span class="grow"></span>${BUILD ? `<span class="small">Version ${esc(BUILD)}</span>` : ""}`); return; }
   if (teach) {
     setHTML($("footer"), `<span class="chip ${pub.cls}">${esc(pub.label)}</span><span class="grow"></span>${BUILD ? `<span class="small">Version ${esc(BUILD)}</span>` : ""}`);
     return;
@@ -1561,12 +1595,14 @@ function render() {
   if (isTeacher() && !["myclasses", "settings"].includes(state.view)) state.view = "myclasses";
   if (state.view === "myclasses" && !isTeacher() && !(BACKEND && myFaculty())) state.view = "home";
   if (state.view === "students" && !studentOffice()) state.view = "home";
+  if (isTreasurer() && !["payments", "settings"].includes(state.view)) state.view = "payments";
+  if (state.view === "payments" && !canPay()) state.view = "home";
   renderShell(); remember();
   const page = $("page");
   const where = `${state.view}|${state.view === "dashboard" ? state.dashTab : ""}|${state.view === "profiles" ? state.profile || "" : ""}`;
   const moved = render.where !== where, sameView = render.where?.split("|")[0] === state.view;
   const fn = { home: renderHome, dashboard: renderDashboard, timetable: renderTimetable, faculty: renderFaculty, profiles: renderProfiles, rooms: renderRooms, sections: renderSections,
-               courses: renderCourses, conflicts: renderConflicts, approvals: renderApprovals, availability: renderAvailability, submissions: renderSubmissions, reports: renderReports, org: renderOrg, settings: renderSettings, myclasses: renderMyClasses, students: renderStudents }[state.view] || renderHome;
+               courses: renderCourses, conflicts: renderConflicts, approvals: renderApprovals, availability: renderAvailability, submissions: renderSubmissions, reports: renderReports, org: renderOrg, settings: renderSettings, myclasses: renderMyClasses, students: renderStudents, payments: renderPayments }[state.view] || renderHome;
   const banner = !shared ? `<div class="banner">This copy is not connected to claude.ai, so bookings made here are not saved. Open the page on claude.ai to schedule.</div>`
     : dbStale ? `<div class="banner">The database has not been updated for this version of the page, so bookings can't be saved yet. ${isAdmin() ? "Run supabase/setup.sql once in the Supabase SQL Editor, then reload this page." : "Ask the Registrar to update the database."}</div>` : "";
   const next = page.cloneNode(false);           // the new version, built off-screen
@@ -2900,6 +2936,128 @@ document.addEventListener("click", async (ev) => {
 });
 
 document.addEventListener("change", (ev) => { if (ev.target.id === "stuSecSel") { state.stuSection = ev.target.value; render(); } });
+// ===== Exam Payments: visits to the Office of the Treasurer =====
+// Before the Prelim and the Midterm a student settles their account at the Office of the Treasurer. They book a visit day
+// on the Student Portal: 25 in the morning and 25 in the afternoon. The Registrar sets the exam dates and the visit days,
+// and the Treasurer marks who has paid.
+const pay = { periods: {}, days: [], visits: [], paid: {}, students: [] };
+const PERIOD_NAME = { prelim: "Prelim", midterm: "Midterm" };
+const HALF_NAME = { am: "Morning", pm: "Afternoon" };
+const HALF_TIME = { am: "8:00 AM to 12:00 NN", pm: "1:00 to 5:00 PM" };
+const VISIT_SEATS = 25;
+const phToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
+const dayLabel = (d, opts = { weekday: "short", month: "short", day: "numeric" }) => new Date(d + "T00:00:00").toLocaleDateString("en-US", opts);
+const addDays = (d, n) => { const x = new Date(d + "T00:00:00"); x.setDate(x.getDate() + n); return x.toLocaleDateString("en-CA"); };
+const payStudentList = () => (isTreasurer() ? pay.students : students.filter((s) => s.status === "approved"));
+function renderPayments(page) {
+  const period = state.payPeriod || (pay.periods.prelim?.exam_end && pay.periods.prelim.exam_end < phToday() ? "midterm" : "prelim");
+  state.payPeriod = period;
+  const ex = pay.periods[period] || {};
+  const today = phToday();
+  const days = pay.days.filter((d) => d.period === period).map((d) => d.day);
+  const visits = pay.visits.filter((v) => v.period === period);
+  const enrolled = payStudentList();
+  const paidN = enrolled.filter((s) => pay.paid[`${s.user_id}|${period}`]).length;
+  if (!days.includes(state.payDay)) state.payDay = days.find((d) => d >= today) || days[days.length - 1] || null;
+  const reg = me.role === "registrar";
+  // The Registrar: exam dates and visit days.
+  let setup = "";
+  if (reg) {
+    if (!state.payDraft || state.payDraft.period !== period) state.payDraft = { period, start: ex.exam_start || "", end: ex.exam_end || "", days: new Set(days) };
+    const dr = state.payDraft;
+    let picks = `<p class="small muted" style="margin:0">Type the first exam day to choose the visit days.</p>`;
+    if (dr.start) {
+      const weeks = [];
+      let d = addDays(dr.start, -28);
+      while (new Date(d + "T00:00:00").getDay() !== 1) d = addDays(d, 1);           // start on a Monday
+      for (; d < dr.start; d = addDays(d, 7)) weeks.push(d);
+      picks = `<div class="paycal"><span></span>${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((x) => `<b>${x}</b>`).join("")}
+        ${weeks.map((w) => `<span class="small muted">${esc(dayLabel(w, { month: "short", day: "numeric" }))}</span>${[0, 1, 2, 3, 4, 5].map((i) => { const x = addDays(w, i);
+          if (x >= dr.start) return `<i></i>`;
+          const n = pay.visits.filter((v) => v.day === x).length;
+          return `<button type="button" class="pill" data-paytoggle="${x}" aria-pressed="${dr.days.has(x)}"${x <= today ? " disabled" : ""} title="${esc(dayLabel(x, { weekday: "long", month: "long", day: "numeric" }))}${n ? `, ${n} booked` : ""}">${new Date(x + "T00:00:00").getDate()}${n ? `<small>${n}</small>` : ""}</button>`; }).join("")}`).join("")}</div>
+        <p class="small muted" style="margin:0">${dr.days.size} visit day${dr.days.size === 1 ? "" : "s"} chosen: ${dr.days.size * VISIT_SEATS * 2} seats for ${enrolled.length} enrolled students. Sundays are closed.</p>`;
+    }
+    setup = `<div class="card"><div class="cardhead"><h2>${PERIOD_NAME[period]} exam dates and visit days</h2>${ex.updated_by ? `<span class="small muted">Saved by ${esc(ex.updated_by.split("@")[0])}</span>` : ""}</div>
+      <div class="form payform"><label>First exam day<input type="date" id="payStart" value="${esc(dr.start)}"></label><label>Last exam day<input type="date" id="payEnd" value="${esc(dr.end)}"></label></div>
+      ${picks}
+      <div class="actions"><button type="button" class="btn primary" data-paysave="1">Save dates</button></div></div>`;
+  }
+  // The visits of one day.
+  const byId = Object.fromEntries(enrolled.map((s) => [s.user_id, s]));
+  const row = (s, v) => { const paid = pay.paid[`${s.user_id}|${period}`];
+    return `<tr><td>${v ? esc(HALF_NAME[v.half]) : `<span class="muted">No visit</span>`}</td><td class="mono">${esc(s.student_no || "")}</td><td><b>${esc(stuName(s))}</b></td>
+      <td>${esc(s.program)} · ${esc(s.section)}</td>
+      <td>${paid ? `<span class="chip good">Paid</span> <span class="small muted">${esc(stuDate(paid.paid_at))}</span>` : `<span class="chip warn">Not paid</span>`}</td>
+      <td><div class="actions">${paid ? `<button type="button" class="btn" data-paid="${esc(s.user_id)}" data-on="0">Undo</button>` : `<button type="button" class="btn primary" data-paid="${esc(s.user_id)}" data-on="1">Mark paid</button>`}</div></td></tr>`; };
+  const dayVisits = visits.filter((v) => v.day === state.payDay && byId[v.user_id])
+    .sort((a, b) => a.half.localeCompare(b.half) || stuName(byId[a.user_id]).localeCompare(stuName(byId[b.user_id]), undefined, { numeric: true }));
+  const seats = (h) => visits.filter((v) => v.day === state.payDay && v.half === h).length;
+  const table = (rows) => `<div class="scroll"><table><thead><tr><th>Visit</th><th>Student no.</th><th>Name</th><th>Program and section</th><th>Payment</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const dayCard = `<div class="card"><div class="headrow"><label class="form stusel">Visit day<select id="payDaySel">${days.length ? days.map((d) => `<option value="${d}"${d === state.payDay ? " selected" : ""}>${esc(dayLabel(d, { weekday: "long", month: "long", day: "numeric" }))}${d === today ? " (today)" : ""}</option>`).join("") : `<option>No visit days yet</option>`}</select></label>
+      ${state.payDay ? `<p class="sub" style="margin:0">Morning ${seats("am")} of ${VISIT_SEATS} · Afternoon ${seats("pm")} of ${VISIT_SEATS}</p>` : ""}</div>
+    ${!days.length ? `<p class="empty" style="margin:0">${reg ? "Choose the visit days above." : "The Registrar has not opened visit days for this exam yet."}</p>`
+      : dayVisits.length ? table(dayVisits.map((v) => row(byId[v.user_id], v)).join("")) : `<p class="empty" style="margin:0">No visits are booked on this day.</p>`}</div>`;
+  const find = `<div class="card"><div class="cardhead"><h2>Find a student</h2><span class="small muted">For students who come without a booking</span></div>
+    <label class="form"><input type="search" id="paySearch" placeholder="Name or student number" value="${esc(state.paySearch || "")}" autocomplete="off"></label>
+    <div id="payFound">${payFound(period)}</div></div>`;
+  const dates = ex.exam_start ? `${dayLabel(ex.exam_start, { month: "long", day: "numeric" })}${ex.exam_end && ex.exam_end !== ex.exam_start ? ` to ${dayLabel(ex.exam_end, { month: "long", day: "numeric", year: "numeric" })}` : ""}` : "Dates not set yet";
+  page.innerHTML = `${head("Exam Payments", "Students book a visit to the Office of the Treasurer before the Prelim and the Midterm exams, 25 in the morning and 25 in the afternoon of each visit day. Mark each student paid once they settle their account.")}
+    <div class="card" style="gap:8px"><div class="pills">${Object.entries(PERIOD_NAME).map(([k, l]) => `<button type="button" class="pill" data-payperiod="${k}" aria-pressed="${k === period}">${l}</button>`).join("")}</div></div>
+    <div class="paystats"><div class="card"><span class="small muted">${PERIOD_NAME[period]} exam</span><b>${esc(dates)}</b></div>
+      <div class="card"><span class="small muted">Visits booked</span><b>${visits.length}</b></div>
+      <div class="card"><span class="small muted">Paid</span><b>${paidN} of ${enrolled.length}</b></div></div>
+    ${setup}${dayCard}${find}`;
+}
+function payFound(period) {
+  const q = (state.paySearch || "").trim().toLowerCase();
+  if (q.length < 2) return `<p class="small muted" style="margin:0">Type at least two letters or digits.</p>`;
+  const hits = payStudentList().filter((s) => `${s.student_no} ${s.last_name} ${s.first_name} ${s.middle_name || ""}`.toLowerCase().includes(q)).slice(0, 20);
+  if (!hits.length) return `<p class="empty" style="margin:0">No enrolled student matches.</p>`;
+  return `<div class="scroll"><table><thead><tr><th>Visit</th><th>Student no.</th><th>Name</th><th>Program and section</th><th>Payment</th><th></th></tr></thead><tbody>${hits.map((s) => {
+    const v = pay.visits.find((x) => x.user_id === s.user_id && x.period === period), paid = pay.paid[`${s.user_id}|${period}`];
+    return `<tr><td>${v ? `${esc(dayLabel(v.day))} · ${esc(HALF_NAME[v.half])}` : `<span class="muted">No visit</span>`}</td><td class="mono">${esc(s.student_no || "")}</td><td><b>${esc(stuName(s))}</b></td>
+      <td>${esc(s.program)} · ${esc(s.section)}</td><td>${paid ? `<span class="chip good">Paid</span>` : `<span class="chip warn">Not paid</span>`}</td>
+      <td><div class="actions">${paid ? `<button type="button" class="btn" data-paid="${esc(s.user_id)}" data-on="0">Undo</button>` : `<button type="button" class="btn primary" data-paid="${esc(s.user_id)}" data-on="1">Mark paid</button>`}</div></td></tr>`; }).join("")}</tbody></table></div>`;
+}
+document.addEventListener("click", async (ev) => {
+  const t = ev.target.closest("[data-payperiod], [data-paytoggle], [data-paysave], [data-paid]");
+  if (!t || t.disabled) return;
+  const ds = t.dataset;
+  if (ds.payperiod) { state.payPeriod = ds.payperiod; state.payDraft = null; render(); return; }
+  if (ds.paytoggle) { const set = state.payDraft.days; set.has(ds.paytoggle) ? set.delete(ds.paytoggle) : set.add(ds.paytoggle); render(); return; }
+  if (ds.paysave) {
+    const dr = state.payDraft, period = state.payPeriod;
+    const days = [...dr.days].filter((d) => d < dr.start).sort();
+    const lost = pay.visits.filter((v) => v.period === period && !days.includes(v.day)).length;
+    if (lost && !window.confirm(`${lost} booked visit${lost > 1 ? "s are" : " is"} on days you removed. Those visits will be cancelled. Save anyway?`)) return;
+    t.disabled = true;
+    const { error } = await sb.rpc("set_exam_period", { p_period: period, p_start: dr.start || null, p_end: dr.end || null, p_days: days });
+    t.disabled = false;
+    if (error) { toast(sbMessage(error)); return; }
+    state.payDraft = null; await sbLoad.payments(); render(); toast(`${PERIOD_NAME[period]} dates saved.`); return;
+  }
+  if (ds.paid) {
+    t.disabled = true;
+    const { error } = await sb.rpc("mark_paid", { p_uid: ds.paid, p_period: state.payPeriod, p_paid: ds.on === "1" });
+    if (error) { t.disabled = false; toast(sbMessage(error)); return; }
+    await sbLoad.payments(); render();
+    const s = payStudentList().find((x) => x.user_id === ds.paid);
+    if (s) toast(ds.on === "1" ? `${stuName(s)} is cleared for the ${PERIOD_NAME[state.payPeriod]}.` : `Payment of ${stuName(s)} taken back.`);
+  }
+});
+document.addEventListener("change", (ev) => {
+  if (ev.target.id === "payDaySel") { state.payDay = ev.target.value; render(); }
+  else if (ev.target.id === "payStart" || ev.target.id === "payEnd") {
+    const dr = state.payDraft; dr[ev.target.id === "payStart" ? "start" : "end"] = ev.target.value;
+    if (dr.start && (!dr.end || dr.end < dr.start)) dr.end = dr.start;
+    render();
+  }
+});
+document.addEventListener("input", (ev) => {
+  if (ev.target.id === "paySearch") { state.paySearch = ev.target.value; $("payFound").innerHTML = payFound(state.payPeriod); }
+});
+
 // ===== Courses =====
 function renderCourses(page) {
   if (unitScope()) return renderGE(page, "courses");
@@ -3059,7 +3217,7 @@ function accountCard() {
 }
 const facultyByName = () => Object.keys(DATA.teachers).sort((a, b) => DATA.teachers[a].name.localeCompare(DATA.teachers[b].name));
 function renderSettings(page) {
-  if (isTeacher()) { page.innerHTML = `${head("Settings", "Your account and password.")}<div class="grid3">${accountCard()}</div>`; return; }
+  if (isTeacher() || isTreasurer()) { page.innerHTML = `${head("Settings", "Your account and password.")}<div class="grid3">${accountCard()}</div>`; return; }
   renderSettingsBase(page);
   if (!BACKEND) return;
   const colleges = COLLEGE_KEYS;

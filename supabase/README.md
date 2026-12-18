@@ -83,6 +83,8 @@ For a demo student, sign up on the Student Portal for AB Psychology. Then approv
 
 **December 2026 (version 5).** The new Student Portal design. Adds `my_portal()`, which gives a signed-in student their own classes, times, rooms and instructors, and their department chair.
 
+**December 2026 (version 6).** Exam payments. Before the Prelim and the Midterm, a student books a visit to the Office of the Treasurer on the Student Portal: 25 in the morning and 25 in the afternoon of each visit day. The Registrar sets the exam dates and the visit days (Exam Payments page), and the Treasurer marks who has paid. Adds a Treasurer login, `treasurer@laucv.edu`: run `faculty_logins.sql` again after `setup.sql` to give it the starting password 123456.
+
 When the data files change, run `python -m scheduler web`, then run the new `supabase/seed.sql` in the SQL Editor and redeploy (Vercel redeploys on every push).
 
 ## Checking the rules

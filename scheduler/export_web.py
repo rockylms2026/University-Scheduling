@@ -31,7 +31,7 @@ PORTAL_TEMPLATE = Path(__file__).resolve().parent / "portal_template.html"
 #   2  programs removed, one section per year level: the schedule starts over once (schema.sql)
 #   3  students and enrollments (the student portal: sign-up, approval by the chair and the Registrar)
 #   4  an account for every faculty member (faculty_logins.sql makes their logins)
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 
 def q(v) -> str:
@@ -154,6 +154,7 @@ delete from public.enrollments e using public.students s, public.classes c
 
 
 EMAIL_DOMAIN = "laucv.edu"
+TREASURER_EMAIL = "treasurer@laucv.edu"   # made by setup.sql version 6, see supabase/schema.sql
 ROLE_BY_DUTY = {"Department Chair": "chair", "Associate Dean": "associate_dean",
                 "GE Department Coordinator": "ge_coordinator", "Religious Education Coordinator": "re_coordinator"}
 
@@ -193,7 +194,7 @@ end $$;
 """
 
 
-LOGINS_SQL = """-- Logins for every faculty member, for the Supabase SQL Editor. Run this AFTER setup.sql.
+LOGINS_SQL = """-- Logins for every faculty member and the Treasurer, for the Supabase SQL Editor. Run this AFTER setup.sql.
 --
 -- 1. Click Run. Logins that already exist are left alone, so it is safe to run again.
 -- 2. The last result lists every faculty email and whether its login is ready.
@@ -263,9 +264,10 @@ def write_web(uni: University, semester: int = 1) -> list[Path]:
              "re_coordinator": "Religious Education Coordinator", "teacher": "Teacher"}
     for a in sorted(accounts, key=lambda a: (a["dept"], list(names).index(a["role"]), a["name"])):
         w.writerow([a["name"], a["email"], names[a["role"]], a["dept"]])
+    w.writerow(["University Treasurer", TREASURER_EMAIL, "Treasurer", "Office of the Treasurer"])
     (SUPABASE_DIR / "faculty_accounts.csv").write_text(buf.getvalue())
     (SUPABASE_DIR / "faculty_logins.sql").write_text(
-        LOGINS_SQL.replace("{emails}", ", ".join(q(a["email"]) for a in accounts))
+        LOGINS_SQL.replace("{emails}", ", ".join(q(e) for e in [a["email"] for a in accounts] + [TREASURER_EMAIL]))
         .replace("{domain}", EMAIL_DOMAIN).replace("{{", "{").replace("}}", "}"))
     (SUPABASE_DIR / "setup.sql").write_text(setup)
 

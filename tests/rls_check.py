@@ -61,7 +61,8 @@ eco_teacher = one("select key from faculty where department = 'Communication' or
 
 ADMIN = "agbayanispencer@gmail.com"
 # Every faculty member gets an account from setup (version 4). The checks below use their own staff rows.
-expect("setup gives every faculty member an account", True, "select count(*) from staff where email like '%@laucv.edu'", contains=one("select count(*) from faculty"))
+expect("setup gives every faculty member an account", True, "select count(*) from staff where email like '%@laucv.edu' and role <> 'treasurer'", contains=one("select count(*) from faculty"))
+expect("setup makes a Treasurer login", True, "select role from staff where email = 'treasurer@laucv.edu'", contains="treasurer")
 expect("department chairs get the chair role", True, "select role || ' ' || department || ' ' || faculty_key from staff where email = 'rowenad@laucv.edu'", contains="chair Psychology CSBS-P1")
 expect("associate deans, coordinators and teachers get theirs", True,
        "select string_agg(role, ',' order by email) from staff where email in ('marissap@laucv.edu', 'marial@laucv.edu', 'elijahs@laucv.edu', 'angelicat@laucv.edu')",
@@ -353,6 +354,52 @@ expect("nobody can register for a full section", False, reg("ABC", 1), C, contai
 expect("another section is still open", True, reg("ABC", 2), C, contains="pending")
 psql(f"update students set section = 'ABC 1', year_level = 1 where user_id = '{UID(C)}'")
 expect("the Registrar cannot approve a 51st student", False, f"select review_student('{UID(C)}','approve')", ADMIN, contains="50")
+# Exams: visits to the Office of the Treasurer and payments.
+T = "treasurer@u.edu"
+psql("insert into staff (email, full_name, role) values ('treasurer@u.edu', 'Treasurer', 'treasurer')")
+D0 = "ph_today()"
+# The next three days that are not Sundays (the office is closed on Sundays).
+D1, D2, D3 = [f"'{d}'::date" for d in one("select string_agg(d::date::text, ' ' order by d) from (select d from generate_series(ph_today() + 1, ph_today() + 9, interval '1 day') d where extract(isodow from d) <> 7 order by d limit 3) x").split()]
+days = f"array[{D1}, {D2}, {D3}]"
+expect("a chair cannot set exam dates", False, f"select set_exam_period('prelim', {D0} + 20, {D0} + 22, {days})", "chair.psy@u.edu")
+expect("the Treasurer cannot set exam dates", False, f"select set_exam_period('prelim', {D0} + 20, {D0} + 22, {days})", T)
+expect("visit days must come before the exam", False, f"select set_exam_period('prelim', {D1}, {D2}, {days})", ADMIN, contains="before the exam")
+expect("visit days cannot be on a Sunday", False, f"select set_exam_period('prelim', {D0} + 20, {D0} + 22, array[(select d::date from generate_series(ph_today() + 1, ph_today() + 7, interval '1 day') d where extract(isodow from d) = 7)])", ADMIN, contains="Sunday")
+expect("the Registrar sets exam dates and visit days", True,
+       f"select set_exam_period('prelim', {D0} + 20, {D0} + 22, {days}); select count(*) from visit_days where period = 'prelim'", ADMIN, contains="3")
+expect("a visit day belongs to one exam only", False, f"select set_exam_period('midterm', {D0} + 40, {D0} + 42, array[{D1}])", ADMIN, contains="other exam")
+psql(f"insert into visit_days (day, period) values ({D0}, 'prelim')")    # today is a visit day too
+expect("a student who is not enrolled cannot book", False, f"select book_visit('prelim', {D1}, 'am')", C)
+expect("a student cannot book today", False, f"select book_visit('prelim', {D0}, 'am')", A, contains="one day ahead")
+expect("a student cannot book a day that is not open", False, f"select book_visit('prelim', {D0} + 12, 'am')", A, contains="not open")
+expect("an enrolled student books a morning visit", True,
+       f"select book_visit('prelim', {D1}, 'am'); select half from visit_bookings where user_id = '{UID(A)}'", A, contains="am")
+expect("the student moves their visit", True,
+       f"select book_visit('prelim', {D2}, 'pm'); select (day = {D2}) || half from visit_bookings where user_id = '{UID(A)}'", A, contains="truepm")
+expect("the portal shows the exam, the booking and the seats left", True,
+       "select (my_exams() -> 0 ->> 'period') || ' ' || (my_exams() -> 0 -> 'booking' ->> 'half') || ' ' || (my_exams() -> 0 -> 'days' -> 2 ->> 'pm')", A, contains="prelim pm 24")
+psql(f"""insert into visit_bookings (user_id, period, day, half) select ('00000000-0000-0000-0001-' || lpad(g::text, 12, '0'))::uuid, 'prelim', {D1}, 'am'
+  from generate_series(1, 25) g""")
+expect("a half day takes 25 students at most", False, f"select book_visit('prelim', {D1}, 'am')", A, contains="full")
+expect("the afternoon of the same day is still open", True, f"select book_visit('prelim', {D1}, 'pm')", A)
+expect("a student reads only their own visit", True, "select count(*) from visit_bookings", A, contains="1")
+expect("a chair reads no visits", True, "select count(*) from visit_bookings", "chair.psy@u.edu", contains="0")
+expect("the Treasurer reads every visit", True, "select count(*) from visit_bookings", T, contains="26")
+expect("the Treasurer reads enrolled students", True, "select count(*) > 0 from students where status = 'approved'", T, contains="t")
+expect("the Treasurer reads no student who is waiting", True, "select count(*) from students where status <> 'approved'", T, contains="0")
+expect("the Treasurer is not a scheduler", True, "select count(*) from ge_requests", T, contains="0")
+expect("a student cannot mark themselves paid", False, f"select mark_paid('{UID(A)}', 'prelim', true)", A)
+expect("a chair cannot mark payments", False, f"select mark_paid('{UID(A)}', 'prelim', true)", "chair.psy@u.edu")
+expect("the Treasurer marks a student paid", True, f"select mark_paid('{UID(A)}', 'prelim', true); select paid_by from exam_payments", T, contains=T)
+expect("the student sees they are cleared", True, "select (my_exams() -> 0 ->> 'paid_at') is not null", A, contains="t")
+expect("a cleared student cannot book again", False, f"select book_visit('prelim', {D2}, 'am')", A, contains="cleared")
+expect("the Treasurer takes a payment back", True, f"select mark_paid('{UID(A)}', 'prelim', false); select count(*) from exam_payments", T, contains="0")
+expect("a student cancels their visit", True, "select cancel_visit('prelim'); select count(*) from visit_bookings where user_id = auth.uid()", A, contains="0")
+psql(f"insert into visit_bookings (user_id, period, day, half) values ('{UID(A)}', 'prelim', {D0}, 'am')")
+expect("a visit today cannot be cancelled", False, "select cancel_visit('prelim')", A, contains="today")
+expect("a visit today cannot be moved", False, f"select book_visit('prelim', {D2}, 'am')", A, contains="today")
+expect("removing a visit day cancels its visits", True,
+       f"select set_exam_period('prelim', {D0} + 20, {D0} + 22, array[{D2}]); select count(*) from visit_bookings", ADMIN, contains="0")
 # Change of program: the Registrar makes the student inactive.
 expect("a chair cannot make a student inactive", False, f"select deactivate_student('{UID(A)}')", "chair.psy@u.edu")
 expect("the Registrar makes a student inactive after a change of program", True,
@@ -361,7 +408,7 @@ expect("the Registrar makes a student inactive after a change of program", True,
 expect("the record of an inactive student stays", True, f"select student_no from students where user_id = '{UID(A)}'", ADMIN, contains="2026-00001")
 expect("an inactive student cannot register again", False, reg("ABC", 2), A, contains="already registered")
 expect("an inactive student reads no classes", True, "select count(*) from classes", A, contains="0")
-expect("the setup version is recorded", True, "select schema_version >= 4 from settings", contains="t")
+expect("the setup version is recorded", True, "select schema_version >= 6 from settings", contains="t")
 
 print(f"\n{len(failures)} failed" if failures else "\nAll access rules behave as intended.")
 sys.exit(1 if failures else 0)
