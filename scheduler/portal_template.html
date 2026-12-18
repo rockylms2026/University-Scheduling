@@ -340,6 +340,12 @@ document.addEventListener("submit", async (ev) => {
         localStorage.setItem(DRAFT_KEY, JSON.stringify(keep));
         const { data, error } = await sb.auth.signUp({ email: f.email, password: f.pass, options: { emailRedirectTo: location.origin + location.pathname } });
         if (error) return showMsg("formMsg", isNetDown(error) ? NET_DOWN : /already registered|already exists/i.test(error.message) ? "This email already has an account. Sign in instead." : /signups not allowed|signup is disabled/i.test(error.message) ? `New accounts are closed right now. Please contact the ${REGISTRAR}.` : error.message);
+        // With email confirmation on, Supabase answers an email that already has an account as if it made one
+        // (no error, no session, a user with no identities). Nothing was made: say so.
+        if (!data.session && data.user && Array.isArray(data.user.identities) && !data.user.identities.length) {
+          localStorage.removeItem(DRAFT_KEY);
+          return showMsg("formMsg", "This email already has an account. Sign in instead, or use another email.");
+        }
         if (!data.session) {
           flash = { kind: "good", text: "Account made. Open the link we emailed you to confirm it, then sign in here. Your registration is sent when you sign in." };
           return showSignIn(f.email);
