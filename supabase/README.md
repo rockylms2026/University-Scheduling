@@ -63,15 +63,13 @@ Once approved, the student sees their number, section and classes on the portal,
 
 Who sees which students: the Registrar and the Dean see all, an associate dean those of their college, a chair those of their department, a teacher those enrolled in their classes, and a student only themselves.
 
-## Demo logins
+## Faculty accounts
 
-`setup.sql` adds one demo staff account, a teacher of the Department of Psychology:
+`setup.sql` gives every faculty member an account with the email of the organization chart (for example `rowenad@laucv.edu`), linked to their own faculty record. The role follows their duty: department chairs get **Department Chair**, associate deans **Associate Dean**, the GE Department Coordinator and the Religious Education Coordinator their coordinator roles, and everyone else **Teacher**. `supabase/faculty_accounts.csv` lists them all. This happens once (version 4): later changes under **Settings, People and roles** stay, and so do removals. Someone whose faculty record is already linked to another login keeps that login and gets no second one.
 
-| Email | Role | Faculty record |
-| --- | --- | --- |
-| demo.teacher@laucv.edu.ph | Teacher | Ms. Angelica P. Tolentino |
+**Their logins.** After `setup.sql`, open `supabase/faculty_logins.sql` in the SQL Editor. Replace `TYPE-THE-STARTING-PASSWORD-HERE` with a starting password of at least 8 characters (keep the single quotes), and click **Run**. Every faculty member can then sign in with their email and that password, and should change it under **Settings, Your account**. The password is typed only in Supabase: it is not in the file or on GitHub. Running the file again skips logins that already exist.
 
-Make the login in Supabase (**Authentication → Users → Add user → Create new user**, with **Auto Confirm User** ticked) and give it a password. The chair of Psychology uses their own existing account. For a demo student, sign up on the Student Portal for AB Psychology. Then approve it as the chair of Psychology, and then as the Registrar.
+For a demo student, sign up on the Student Portal for AB Psychology. Then approve it as the chair of Psychology (`rowenad@laucv.edu`), and then as the Registrar.
 
 ## Updating
 
@@ -80,6 +78,8 @@ Make the login in Supabase (**Authentication → Users → Add user → Create n
 **December 2026 (version 2).** Programs were removed (Tourism and Hospitality Management, Public Administration, Social Work, and the BSEd Social Sciences major) and every program now runs one section per year. The first time `setup.sql` runs on a database older than version 2, the schedule starts over: bookings, chosen teachers, requests and submissions are removed and the schedule is unpublished. Faculty, accounts and settings stay. Later runs keep the schedule. Accounts of people from removed departments stay until you remove them under **Settings, People and roles**.
 
 **December 2026 (version 3).** Students and enrollments for the Student Portal. Run `setup.sql` once. Nothing that exists is changed.
+
+**December 2026 (version 4).** An account for every faculty member (see **Faculty accounts**), then `faculty_logins.sql` for their logins.
 
 When the data files change, run `python -m scheduler web`, then run the new `supabase/seed.sql` in the SQL Editor and redeploy (Vercel redeploys on every push).
 

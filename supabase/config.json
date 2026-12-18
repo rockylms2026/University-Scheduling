@@ -4,12 +4,5 @@
   "first_admin": {
     "email": "agbayanispencer@gmail.com",
     "name": "University Registrar"
-  },
-  "demo_logins": [
-    {
-      "email": "demo.teacher@laucv.edu.ph",
-      "role": "teacher",
-      "faculty": "CSBS-P5"
-    }
-  ]
+  }
 }

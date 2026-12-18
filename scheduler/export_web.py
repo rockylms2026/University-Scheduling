@@ -30,7 +30,8 @@ PORTAL_TEMPLATE = Path(__file__).resolve().parent / "portal_template.html"
 #   1  the teacher role and staff.faculty_key (My Classes)
 #   2  programs removed, one section per year level: the schedule starts over once (schema.sql)
 #   3  students and enrollments (the student portal: sign-up, approval by the chair and the Registrar)
-SCHEMA_VERSION = 3
+#   4  an account for every faculty member (faculty_logins.sql makes their logins)
+SCHEMA_VERSION = 4
 
 
 def q(v) -> str:
@@ -152,19 +153,85 @@ delete from public.enrollments e using public.students s, public.classes c
 """
 
 
-def demo_sql(cfg: dict) -> str:
-    """Staff rows for the demo logins (config.json demo_logins). The logins themselves are made in Supabase."""
+EMAIL_DOMAIN = "laucv.edu"
+ROLE_BY_DUTY = {"Department Chair": "chair", "Associate Dean": "associate_dean",
+                "GE Department Coordinator": "ge_coordinator", "Religious Education Coordinator": "re_coordinator"}
+
+
+def faculty_accounts(data: dict) -> list[dict]:
+    """A login for every faculty member: the email of the organization chart, a role from their duty."""
+    emails = ((data.get("org") or {}).get("faculty_emails")) or {}
     out = []
-    for d in cfg.get("demo_logins") or []:
-        fk = d.get("faculty")
-        link = (f"case when exists (select 1 from public.staff x where x.faculty_key = f.key) then null else f.key end")
-        out.append(f"insert into public.staff (email, full_name, role, college, department, faculty_key)\n"
-                   f"  select {q(d['email'].lower())}, f.name, {q(d['role'])}, "
-                   f"{'f.college' if d['role'] in ('chair', 'associate_dean') else 'null'}, "
-                   f"{'f.department' if d['role'] == 'chair' else 'null'}, {link}\n"
-                   f"  from public.faculty f where f.key = {q(fk)}\n  on conflict (email) do nothing;")
-    return ("-- Demo logins: a teacher and a chair, linked to their faculty records. Make the logins in\n"
-            "-- Supabase (Authentication, Users, Add user) with these emails.\n" + "\n".join(out) + "\n") if out else ""
+    for key, t in sorted(data["teachers"].items()):
+        if key not in emails:
+            continue
+        role = ROLE_BY_DUTY.get(t["role"], "teacher")
+        out.append({"email": f"{emails[key]}@{EMAIL_DOMAIN}".lower(), "key": key, "name": t["name"], "role": role,
+                    "college": t["college"] if role in ("chair", "associate_dean") else None,
+                    "department": t["dept"] if role == "chair" else None, "dept": t["dept"]})
+    return out
+
+
+def accounts_sql(accounts: list[dict]) -> str:
+    """Staff roles for every faculty member, added once (version 4). Later changes on the Settings page stay."""
+    rows = ",\n    ".join(f"({q(a['email'])}, {q(a['key'])}, {q(a['role'])}, {q(a['college'])}, {q(a['department'])})" for a in accounts)
+    return f"""-- Faculty accounts (version 4, once): every faculty member gets the email of the organization chart and a
+-- role from their duty, linked to their own faculty record. Someone whose record is already linked to another
+-- login keeps that login and gets no second one. People removed later under Settings stay removed. The demo logins of version 3 go.
+do $$ begin
+  if (select schema_version from public.settings where id = 1) < 4 then
+    delete from public.staff where email in ('demo.teacher@laucv.edu.ph', 'demo.chair@laucv.edu.ph');
+    insert into public.staff (email, full_name, role, college, department, faculty_key)
+      select v.email, f.name, v.role, v.college, v.department, f.key
+      from (values
+    {rows}) as v(email, key, role, college, department)
+      join public.faculty f on f.key = v.key
+      where not exists (select 1 from public.staff x where x.faculty_key = f.key and x.email <> v.email)
+      on conflict (email) do update set faculty_key = coalesce(public.staff.faculty_key, excluded.faculty_key);
+  end if;
+end $$;
+"""
+
+
+LOGINS_SQL = """-- Logins for every faculty member, for the Supabase SQL Editor. Run this AFTER setup.sql.
+--
+-- 1. On the line that says TYPE-THE-STARTING-PASSWORD-HERE, replace those words with the starting password
+--    (at least 8 characters), keeping the single quotes around it.
+-- 2. Click Run. Logins that already exist are left alone, so it is safe to run again.
+-- 3. The last result lists every faculty email and whether its login is ready.
+--
+-- The password is not saved in this file or on GitHub. Everyone signs in with it once and changes it under
+-- Settings, Your account.
+do $logins$
+declare
+  pw   text := 'TYPE-THE-STARTING-PASSWORD-HERE';
+  e    text;
+  uid  uuid;
+begin
+  if pw = 'TYPE-THE-STARTING-PASSWORD-HERE' or length(pw) < 8 then
+    raise exception 'Type a starting password of at least 8 characters first, at the top of this file.';
+  end if;
+  foreach e in array array[{emails}] loop
+    -- Only people who have a role (setup.sql), and only once.
+    if exists (select 1 from public.staff s where s.email = e) and not exists (select 1 from auth.users u where lower(u.email) = e) then
+      uid := gen_random_uuid();
+      insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+          raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+          confirmation_token, recovery_token, email_change, email_change_token_new)
+        values ('00000000-0000-0000-0000-000000000000', uid, 'authenticated', 'authenticated', e,
+          extensions.crypt(pw, extensions.gen_salt('bf')), now(),
+          '{{"provider": "email", "providers": ["email"]}}'::jsonb, '{{}}'::jsonb, now(), now(), '', '', '', '');
+      insert into auth.identities (user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+        values (uid, uid::text, jsonb_build_object('sub', uid::text, 'email', e, 'email_verified', true), 'email', now(), now(), now());
+    end if;
+  end loop;
+end $logins$;
+
+select s.email, s.full_name, s.role, case when u.id is null then 'NO LOGIN' else 'ready' end as login
+from public.staff s left join auth.users u on lower(u.email) = s.email
+where s.email like '%@{domain}'
+order by s.role, s.email;
+"""
 
 
 DEFAULT_REQUESTS = """-- Remove requests that an earlier setup sent by itself (chairs now ask instructors of submitted departments).
@@ -185,13 +252,26 @@ def write_web(uni: University, semester: int = 1) -> list[Path]:
     seed = seed_sql(uni, semester)
     (SUPABASE_DIR / "seed.sql").write_text(seed)
     admin = cfg.get("first_admin")
+    accounts = faculty_accounts(planner_data(uni, semester))
     first = (f"-- The first account with full access (the Registrar). Add everyone else on the Settings page.\n"
              f"insert into public.staff (email, full_name, role) values ({q(admin['email'].lower())}, {q(admin.get('name', ''))}, 'registrar')\n"
              "on conflict (email) do nothing;\n") if admin else ""
     stamp = (f"-- Last step: record the version of this setup, so the page knows the database is up to date.\n"
              f"update public.settings set schema_version = {SCHEMA_VERSION} where id = 1;\n")
     setup = "\n".join(["-- Class Scheduling: run this once in the Supabase SQL Editor (it is safe to run again).",
-                       (SUPABASE_DIR / "schema.sql").read_text(), seed, ENROLLMENT_SYNC, first, demo_sql(cfg), DEFAULT_REQUESTS, stamp])
+                       (SUPABASE_DIR / "schema.sql").read_text(), seed, ENROLLMENT_SYNC, first, accounts_sql(accounts), DEFAULT_REQUESTS, stamp])
+    import csv, io
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["Name", "Email", "Role", "Department"])
+    names = {"chair": "Department Chair", "associate_dean": "Associate Dean", "ge_coordinator": "GE Coordinator",
+             "re_coordinator": "Religious Education Coordinator", "teacher": "Teacher"}
+    for a in sorted(accounts, key=lambda a: (a["dept"], list(names).index(a["role"]), a["name"])):
+        w.writerow([a["name"], a["email"], names[a["role"]], a["dept"]])
+    (SUPABASE_DIR / "faculty_accounts.csv").write_text(buf.getvalue())
+    (SUPABASE_DIR / "faculty_logins.sql").write_text(
+        LOGINS_SQL.replace("{emails}", ", ".join(q(a["email"]) for a in accounts))
+        .replace("{domain}", EMAIL_DOMAIN).replace("{{", "{").replace("}}", "}"))
     (SUPABASE_DIR / "setup.sql").write_text(setup)
 
     data = json.dumps(planner_data(uni, semester), separators=(",", ":")).replace("</", "<\\/")
@@ -220,4 +300,5 @@ def write_web(uni: University, semester: int = 1) -> list[Path]:
             .replace("<!--__SUPABASE_JS__-->", f'<script src="{SUPABASE_JS}"></script>'))
     (WEB_DIR / "student").mkdir(exist_ok=True)
     (WEB_DIR / "student" / "index.html").write_text(page)
-    return [WEB_DIR / "index.html", WEB_DIR / "student" / "index.html", SUPABASE_DIR / "seed.sql", SUPABASE_DIR / "setup.sql"]
+    return [WEB_DIR / "index.html", WEB_DIR / "student" / "index.html", SUPABASE_DIR / "seed.sql", SUPABASE_DIR / "setup.sql",
+            SUPABASE_DIR / "faculty_logins.sql"]

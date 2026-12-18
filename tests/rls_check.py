@@ -60,6 +60,13 @@ psy_teacher = one("select key from faculty where department = 'Psychology' order
 eco_teacher = one("select key from faculty where department = 'Communication' order by key limit 1")
 
 ADMIN = "agbayanispencer@gmail.com"
+# Every faculty member gets an account from setup (version 4). The checks below use their own staff rows.
+expect("setup gives every faculty member an account", True, "select count(*) from staff where email like '%@laucv.edu'", contains=one("select count(*) from faculty"))
+expect("department chairs get the chair role", True, "select role || ' ' || department || ' ' || faculty_key from staff where email = 'rowenad@laucv.edu'", contains="chair Psychology CSBS-P1")
+expect("associate deans, coordinators and teachers get theirs", True,
+       "select string_agg(role, ',' order by email) from staff where email in ('marissap@laucv.edu', 'marial@laucv.edu', 'elijahs@laucv.edu', 'angelicat@laucv.edu')",
+       contains="teacher,re_coordinator,ge_coordinator,associate_dean")
+psql("delete from staff where email like '%@laucv.edu'")
 psql("""insert into staff (email, full_name, role, college, department) values
   ('chair.psy@u.edu','Chair Psychology','chair','CSBS','Psychology'),
   ('chair.eco@u.edu','Chair Communication','chair','CSBS','Communication'),
@@ -243,7 +250,6 @@ expect("nobody renames faculty from the page", False, f"update faculty set name 
 expect("registrar adds staff", True, "insert into staff (email, full_name, role) values ('new@u.edu','New','dean') on conflict do nothing", ADMIN)
 
 # Teachers: a login linked to a faculty record. They read the timetable and change nothing.
-# Offset 3: the demo logins (config.json) link CSBS-P5.
 psy_fac = one("select key from faculty where department = 'Psychology' order by key limit 1 offset 3")
 other_fac = one("select key from faculty where department = 'Communication' order by key limit 1 offset 1")
 expect("registrar adds a teacher linked to a faculty record", True,
@@ -352,7 +358,7 @@ expect("the Registrar makes a student inactive after a change of program", True,
 expect("the record of an inactive student stays", True, f"select student_no from students where user_id = '{UID(A)}'", ADMIN, contains="2026-00001")
 expect("an inactive student cannot register again", False, reg("ABC", 2), A, contains="already registered")
 expect("an inactive student reads no classes", True, "select count(*) from classes", A, contains="0")
-expect("the setup version is recorded", True, "select schema_version >= 3 from settings", contains="t")
+expect("the setup version is recorded", True, "select schema_version >= 4 from settings", contains="t")
 
 print(f"\n{len(failures)} failed" if failures else "\nAll access rules behave as intended.")
 sys.exit(1 if failures else 0)

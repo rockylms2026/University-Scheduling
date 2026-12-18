@@ -1,0 +1,83 @@
+Name,Email,Role,Department
+Dr. Leonora B. Velasco,leonorav@laucv.edu,Department Chair,Accountancy
+Dr. Fernando E. Ferrer,fernandof@laucv.edu,Associate Dean,Accountancy
+Atty. Ronaldo P. Marquez,ronaldom@laucv.edu,Teacher,Accountancy
+Mr. Jerico M. Valencia,jericov@laucv.edu,Teacher,Accountancy
+Ms. Abigail T. Flores,abigailf@laucv.edu,Teacher,Accountancy
+Ms. Charmaine D. Uy,charmaineu@laucv.edu,Teacher,Accountancy
+Dr. Estela M. Torres,estelat@laucv.edu,Department Chair,Business Administration
+Mr. Adrian V. Ramirez,adrianr@laucv.edu,Teacher,Business Administration
+Mr. Francis Noel D. Galang,francisg@laucv.edu,Teacher,Business Administration
+Mr. Rodel P. Morales,rodelm@laucv.edu,Teacher,Business Administration
+Ms. Josephine L. Delos Reyes,josephiner@laucv.edu,Teacher,Business Administration
+Ms. Liezl G. Castro,liezlc@laucv.edu,Teacher,Business Administration
+Dr. Teresita L. Valdez,teresitav@laucv.edu,Department Chair,Communication
+Mr. Daniel F. Robles,danielr@laucv.edu,Teacher,Communication
+Ms. Patricia Anne E. Yap,patriciay@laucv.edu,Teacher,Communication
+Dr. Ian P. Bonilla,ianb@laucv.edu,Department Chair,Criminology
+Atty. Celeste M. Rivera,celester@laucv.edu,Teacher,Criminology
+Mr. Herminio D. Bagasbas,herminiob@laucv.edu,Teacher,Criminology
+Mr. Rodrigo P. Salvador,rodrigos@laucv.edu,Teacher,Criminology
+Ms. Janine F. Corpuz,janinec@laucv.edu,Teacher,Criminology
+Ms. Marjorie L. Pascual,marjoriep@laucv.edu,Teacher,Criminology
+Dr. Remedios A. Tamayo,remediost@laucv.edu,Department Chair,Elementary Education
+Mr. Virgilio S. Quijano,virgilioq@laucv.edu,Teacher,Elementary Education
+Ms. Analyn F. Vasquez,analynv@laucv.edu,Teacher,Elementary Education
+Ms. Josefina R. Obispo,josefinao@laucv.edu,Teacher,Elementary Education
+Dr. Ma. Luisa T. Pangilinan,marial@laucv.edu,GE Coordinator,General Education
+Dr. Rosemarie D. Aguilar,rosemariea@laucv.edu,Teacher,General Education
+Mr. Bernardo C. Aquino,bernardoa@laucv.edu,Teacher,General Education
+Mr. Dennis A. Cortez,dennisc@laucv.edu,Teacher,General Education
+Mr. Joshua M. Cabanilla,joshuac@laucv.edu,Teacher,General Education
+Mr. Lorenzo P. Galvez,lorenzog@laucv.edu,Teacher,General Education
+Mr. Mark Joseph L. Tuazon,markt@laucv.edu,Teacher,General Education
+Mr. Ramon D. Esteban,ramone@laucv.edu,Teacher,General Education
+Ms. Angelica R. Soriano,angelicas@laucv.edu,Teacher,General Education
+Ms. Danica F. Salvador,danicas@laucv.edu,Teacher,General Education
+Ms. Kathleen T. Robles,kathleenr@laucv.edu,Teacher,General Education
+Ms. Liezel P. Corpuz,liezelc@laucv.edu,Teacher,General Education
+Ms. Maricar L. Bacani,maricarb@laucv.edu,Teacher,General Education
+Ms. Rowena J. Manzano,rowenam@laucv.edu,Teacher,General Education
+Dr. Marivic S. Pascual,marivicp@laucv.edu,Department Chair,Information Technology
+Dr. Dolores R. Cayaban,doloresc@laucv.edu,Associate Dean,Information Technology
+Mr. Antonio L. Mendoza,antoniom@laucv.edu,Teacher,Information Technology
+Mr. Francis G. Ignacio,francisi@laucv.edu,Teacher,Information Technology
+Mr. Ramon J. Villareal,ramonv@laucv.edu,Teacher,Information Technology
+Ms. Diane Mae R. Caballero,dianec@laucv.edu,Teacher,Information Technology
+Ms. Jennifer C. Salazar,jennifers@laucv.edu,Teacher,Information Technology
+Dr. Evelyn M. Lim,evelynl@laucv.edu,Department Chair,Library and Information Science
+Mr. Arvin C. Tan,arvint@laucv.edu,Teacher,Library and Information Science
+Ms. Pauline A. de Guzman,paulineg@laucv.edu,Teacher,Library and Information Science
+Dr. Ernesto V. Dimaculangan,ernestod@laucv.edu,Department Chair,Political Science
+Atty. Mariel S. Agustin,mariela@laucv.edu,Teacher,Political Science
+Atty. Rafael T. Bautista,rafaelb@laucv.edu,Teacher,Political Science
+Mr. Paolo D. Ilagan,paoloi@laucv.edu,Teacher,Political Science
+Ms. Liza Marie G. Soriano,lizas@laucv.edu,Teacher,Political Science
+Dr. Rowena C. Dalisay,rowenad@laucv.edu,Department Chair,Psychology
+Dr. Marissa F. Prudencio,marissap@laucv.edu,Associate Dean,Psychology
+Dr. Benedict A. Manalastas,benedictm@laucv.edu,Teacher,Psychology
+Mr. Joaquin R. Esguerra,joaquine@laucv.edu,Teacher,Psychology
+Ms. Angelica P. Tolentino,angelicat@laucv.edu,Teacher,Psychology
+Ms. Kristine Joy M. Lacsamana,kristinel@laucv.edu,Teacher,Psychology
+Dr. Elijah M. Sablan,elijahs@laucv.edu,Religious Education Coordinator,Religious Education
+Mr. Benjamin T. Cuevas,benjaminc@laucv.edu,Teacher,Religious Education
+Mr. Daniel S. Macalintal,danielm@laucv.edu,Teacher,Religious Education
+Mr. Joseph A. Malabanan,josephm@laucv.edu,Teacher,Religious Education
+Ms. Esther Joy C. Paguio,estherp@laucv.edu,Teacher,Religious Education
+Ms. Ruth Anne L. Sarte,ruths@laucv.edu,Teacher,Religious Education
+Dr. Teresa G. Evangelista,teresae@laucv.edu,Department Chair,Secondary Education
+Dr. Hillary Joy M. Rufino,hillaryr@laucv.edu,Associate Dean,Secondary Education
+Dr. Amado T. Nepomuceno,amadon@laucv.edu,Teacher,Secondary Education
+Dr. Manuel A. Francisco,manuelf@laucv.edu,Teacher,Secondary Education
+Dr. Rebecca L. Medina,rebeccam@laucv.edu,Teacher,Secondary Education
+Dr. Rodolfo M. Umali,rodolfou@laucv.edu,Teacher,Secondary Education
+Mr. Alvin R. Sarmiento,alvins@laucv.edu,Teacher,Secondary Education
+Mr. Emilio D. Arceo,emilioa@laucv.edu,Teacher,Secondary Education
+Mr. Jonathan R. Belmonte,jonathanb@laucv.edu,Teacher,Secondary Education
+Mr. Julius B. Natividad,juliusn@laucv.edu,Teacher,Secondary Education
+Mr. Nathaniel C. Ortega,nathanielo@laucv.edu,Teacher,Secondary Education
+Mr. Rogelio O. Legaspi,rogeliol@laucv.edu,Teacher,Secondary Education
+Ms. Bianca Mae T. Villanueva,biancav@laucv.edu,Teacher,Secondary Education
+Ms. Kimberly D. Saldana,kimberlys@laucv.edu,Teacher,Secondary Education
+Ms. Liwayway C. Salvador,liwayways@laucv.edu,Teacher,Secondary Education
+Ms. Rosario F. Guevarra,rosariog@laucv.edu,Teacher,Secondary Education

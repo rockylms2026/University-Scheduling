@@ -1445,16 +1445,106 @@ delete from public.enrollments e using public.students s, public.classes c
 insert into public.staff (email, full_name, role) values ('agbayanispencer@gmail.com', 'University Registrar', 'registrar')
 on conflict (email) do nothing;
 
--- Demo logins: a teacher and a chair, linked to their faculty records. Make the logins in
--- Supabase (Authentication, Users, Add user) with these emails.
-insert into public.staff (email, full_name, role, college, department, faculty_key)
-  select 'demo.teacher@laucv.edu.ph', f.name, 'teacher', null, null, case when exists (select 1 from public.staff x where x.faculty_key = f.key) then null else f.key end
-  from public.faculty f where f.key = 'CSBS-P5'
-  on conflict (email) do nothing;
+-- Faculty accounts (version 4, once): every faculty member gets the email of the organization chart and a
+-- role from their duty, linked to their own faculty record. Someone whose record is already linked to another
+-- login keeps that login and gets no second one. People removed later under Settings stay removed. The demo logins of version 3 go.
+do $$ begin
+  if (select schema_version from public.settings where id = 1) < 4 then
+    delete from public.staff where email in ('demo.teacher@laucv.edu.ph', 'demo.chair@laucv.edu.ph');
+    insert into public.staff (email, full_name, role, college, department, faculty_key)
+      select v.email, f.name, v.role, v.college, v.department, f.key
+      from (values
+    ('leonorav@laucv.edu', 'CBAPA-A1', 'chair', 'CBAPA', 'Accountancy'),
+    ('ronaldom@laucv.edu', 'CBAPA-A2', 'teacher', null, null),
+    ('charmaineu@laucv.edu', 'CBAPA-A3', 'teacher', null, null),
+    ('jericov@laucv.edu', 'CBAPA-A4', 'teacher', null, null),
+    ('abigailf@laucv.edu', 'CBAPA-A5', 'teacher', null, null),
+    ('fernandof@laucv.edu', 'CBAPA-AD', 'associate_dean', 'CBAPA', null),
+    ('estelat@laucv.edu', 'CBAPA-B1', 'chair', 'CBAPA', 'Business Administration'),
+    ('rodelm@laucv.edu', 'CBAPA-B2', 'teacher', null, null),
+    ('liezlc@laucv.edu', 'CBAPA-B3', 'teacher', null, null),
+    ('adrianr@laucv.edu', 'CBAPA-B4', 'teacher', null, null),
+    ('josephiner@laucv.edu', 'CBAPA-B5', 'teacher', null, null),
+    ('francisg@laucv.edu', 'CBAPA-B6', 'teacher', null, null),
+    ('doloresc@laucv.edu', 'CILS-AD', 'associate_dean', 'CILS', null),
+    ('evelynl@laucv.edu', 'CILS-B1', 'chair', 'CILS', 'Library and Information Science'),
+    ('paulineg@laucv.edu', 'CILS-B3', 'teacher', null, null),
+    ('arvint@laucv.edu', 'CILS-B4', 'teacher', null, null),
+    ('marivicp@laucv.edu', 'CILS-T1', 'chair', 'CILS', 'Information Technology'),
+    ('ramonv@laucv.edu', 'CILS-T2', 'teacher', null, null),
+    ('dianec@laucv.edu', 'CILS-T3', 'teacher', null, null),
+    ('francisi@laucv.edu', 'CILS-T4', 'teacher', null, null),
+    ('jennifers@laucv.edu', 'CILS-T5', 'teacher', null, null),
+    ('antoniom@laucv.edu', 'CILS-T6', 'teacher', null, null),
+    ('hillaryr@laucv.edu', 'COE-AD', 'associate_dean', 'COE', null),
+    ('remediost@laucv.edu', 'COE-E1', 'chair', 'COE', 'Elementary Education'),
+    ('analynv@laucv.edu', 'COE-E2', 'teacher', null, null),
+    ('virgilioq@laucv.edu', 'COE-E3', 'teacher', null, null),
+    ('josefinao@laucv.edu', 'COE-E4', 'teacher', null, null),
+    ('teresae@laucv.edu', 'COE-S1', 'chair', 'COE', 'Secondary Education'),
+    ('amadon@laucv.edu', 'COE-S11', 'teacher', null, null),
+    ('liwayways@laucv.edu', 'COE-S12', 'teacher', null, null),
+    ('emilioa@laucv.edu', 'COE-S13', 'teacher', null, null),
+    ('rosariog@laucv.edu', 'COE-S14', 'teacher', null, null),
+    ('biancav@laucv.edu', 'COE-S15', 'teacher', null, null),
+    ('jonathanb@laucv.edu', 'COE-S16', 'teacher', null, null),
+    ('alvins@laucv.edu', 'COE-S17', 'teacher', null, null),
+    ('manuelf@laucv.edu', 'COE-S2', 'teacher', null, null),
+    ('juliusn@laucv.edu', 'COE-S4', 'teacher', null, null),
+    ('rebeccam@laucv.edu', 'COE-S5', 'teacher', null, null),
+    ('nathanielo@laucv.edu', 'COE-S6', 'teacher', null, null),
+    ('rodolfou@laucv.edu', 'COE-S7', 'teacher', null, null),
+    ('kimberlys@laucv.edu', 'COE-S8', 'teacher', null, null),
+    ('rogeliol@laucv.edu', 'COE-S9', 'teacher', null, null),
+    ('marissap@laucv.edu', 'CSBS-AD', 'associate_dean', 'CSBS', null),
+    ('ernestod@laucv.edu', 'CSBS-L1', 'chair', 'CSBS', 'Political Science'),
+    ('mariela@laucv.edu', 'CSBS-L2', 'teacher', null, null),
+    ('rafaelb@laucv.edu', 'CSBS-L3', 'teacher', null, null),
+    ('paoloi@laucv.edu', 'CSBS-L4', 'teacher', null, null),
+    ('lizas@laucv.edu', 'CSBS-L5', 'teacher', null, null),
+    ('teresitav@laucv.edu', 'CSBS-M1', 'chair', 'CSBS', 'Communication'),
+    ('danielr@laucv.edu', 'CSBS-M3', 'teacher', null, null),
+    ('patriciay@laucv.edu', 'CSBS-M4', 'teacher', null, null),
+    ('rowenad@laucv.edu', 'CSBS-P1', 'chair', 'CSBS', 'Psychology'),
+    ('kristinel@laucv.edu', 'CSBS-P2', 'teacher', null, null),
+    ('joaquine@laucv.edu', 'CSBS-P3', 'teacher', null, null),
+    ('benedictm@laucv.edu', 'CSBS-P4', 'teacher', null, null),
+    ('angelicat@laucv.edu', 'CSBS-P5', 'teacher', null, null),
+    ('ianb@laucv.edu', 'CSBS-R1', 'chair', 'CSBS', 'Criminology'),
+    ('celester@laucv.edu', 'CSBS-R2', 'teacher', null, null),
+    ('herminiob@laucv.edu', 'CSBS-R3', 'teacher', null, null),
+    ('janinec@laucv.edu', 'CSBS-R4', 'teacher', null, null),
+    ('rodrigos@laucv.edu', 'CSBS-R5', 'teacher', null, null),
+    ('marjoriep@laucv.edu', 'CSBS-R6', 'teacher', null, null),
+    ('marial@laucv.edu', 'GE-G1', 'ge_coordinator', null, null),
+    ('kathleenr@laucv.edu', 'GE-G10', 'teacher', null, null),
+    ('danicas@laucv.edu', 'GE-G11', 'teacher', null, null),
+    ('dennisc@laucv.edu', 'GE-G12', 'teacher', null, null),
+    ('rowenam@laucv.edu', 'GE-G13', 'teacher', null, null),
+    ('markt@laucv.edu', 'GE-G14', 'teacher', null, null),
+    ('maricarb@laucv.edu', 'GE-G17', 'teacher', null, null),
+    ('ramone@laucv.edu', 'GE-G18', 'teacher', null, null),
+    ('liezelc@laucv.edu', 'GE-G19', 'teacher', null, null),
+    ('bernardoa@laucv.edu', 'GE-G2', 'teacher', null, null),
+    ('angelicas@laucv.edu', 'GE-G4', 'teacher', null, null),
+    ('lorenzog@laucv.edu', 'GE-G6', 'teacher', null, null),
+    ('rosemariea@laucv.edu', 'GE-G8', 'teacher', null, null),
+    ('joshuac@laucv.edu', 'GE-G9', 'teacher', null, null),
+    ('elijahs@laucv.edu', 'RE-RE1', 're_coordinator', null, null),
+    ('josephm@laucv.edu', 'RE-RE2', 'teacher', null, null),
+    ('estherp@laucv.edu', 'RE-RE3', 'teacher', null, null),
+    ('danielm@laucv.edu', 'RE-RE4', 'teacher', null, null),
+    ('benjaminc@laucv.edu', 'RE-RE5', 'teacher', null, null),
+    ('ruths@laucv.edu', 'RE-RE6', 'teacher', null, null)) as v(email, key, role, college, department)
+      join public.faculty f on f.key = v.key
+      where not exists (select 1 from public.staff x where x.faculty_key = f.key and x.email <> v.email)
+      on conflict (email) do update set faculty_key = coalesce(public.staff.faculty_key, excluded.faculty_key);
+  end if;
+end $$;
 
 -- Remove requests that an earlier setup sent by itself (chairs now ask instructors of submitted departments).
 delete from public.ge_decisions where class_id in (select class_id from public.ge_requests where requested_by = 'setup');
 delete from public.ge_requests where requested_by = 'setup';
 
 -- Last step: record the version of this setup, so the page knows the database is up to date.
-update public.settings set schema_version = 3 where id = 1;
+update public.settings set schema_version = 4 where id = 1;
