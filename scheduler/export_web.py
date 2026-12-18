@@ -254,7 +254,9 @@ def write_web(uni: University, semester: int = 1) -> list[Path]:
              f"insert into public.staff (email, full_name, role) values ({q(admin['email'].lower())}, {q(admin.get('name', ''))}, 'registrar')\n"
              "on conflict (email) do nothing;\n") if admin else ""
     stamp = (f"-- Last step: record the version of this setup, so the page knows the database is up to date.\n"
-             f"update public.settings set schema_version = {SCHEMA_VERSION} where id = 1;\n")
+             f"update public.settings set schema_version = {SCHEMA_VERSION} where id = 1;\n"
+             "-- Tell Supabase to pick up the new and changed functions right away.\n"
+             "notify pgrst, 'reload schema';\n")
     setup = "\n".join(["-- Class Scheduling: run this once in the Supabase SQL Editor (it is safe to run again).",
                        (SUPABASE_DIR / "schema.sql").read_text(), seed, ENROLLMENT_SYNC, first, accounts_sql(accounts), DEFAULT_REQUESTS, stamp])
     import csv, io

@@ -1853,3 +1853,5 @@ delete from public.ge_requests where requested_by = 'setup';
 
 -- Last step: record the version of this setup, so the page knows the database is up to date.
 update public.settings set schema_version = 9 where id = 1;
+-- Tell Supabase to pick up the new and changed functions right away.
+notify pgrst, 'reload schema';
