@@ -91,6 +91,8 @@ For a demo student, sign up on the Student Portal for AB Psychology. Then approv
 
 **December 2026 (version 9).** The QR code on the e-permit now opens a permit document on the Student Portal, like a clearance: the student, the exam, a Cleared stamp and their courses with units. Anyone who scans it can view it and save it as a PDF without signing in. It shows no email, phone or address.
 
+**December 2026 (version 10).** Grades. Teachers open a class on **My Classes** and type percentages (or INC or DRP) for the Prelim, the Midterm and the Finals. Each term is submitted on its own, approved by the head of the teacher's department (the chair, or the GE or RE coordinator) on **Grades**, and published by the Registrar. Only the Registrar unlocks grades, with a reason. Every change and step is kept in a history. Students see published grades, the final grade (the average of the three terms) and their GWA on **Courses and Grades**.
+
 When the data files change, run `python -m scheduler web`, then run the new `supabase/seed.sql` in the SQL Editor and redeploy (Vercel redeploys on every push).
 
 ## Checking the rules

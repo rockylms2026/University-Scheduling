@@ -1,4 +1,5 @@
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LAUCV Class Scheduling</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -202,6 +203,38 @@ dl.about dd { margin: 0; }
 .treasury #semSel, .treasury #aySel { display: none; }
 .mycards { display: none; gap: 8px; }
 .mycls { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 4px; }
+.tcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.tcard { font: inherit; text-align: left; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 4px; cursor: pointer; }
+.tcard:hover { border-color: var(--accent); box-shadow: 0 2px 10px rgba(20, 35, 70, .08); }
+.tc1 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tc1 b { font-size: 1.05rem; }
+.tterms { display: flex; gap: 6px; margin-top: 6px; }
+.tt { flex: 1; text-align: center; font-size: .72rem; border-radius: 6px; padding: 3px 0; background: var(--lunch); color: var(--muted); }
+.tt.submitted { background: var(--warn-soft); color: var(--warn); }
+.tt.approved { background: var(--accent-soft); color: var(--accent); }
+.tt.published { background: var(--good-soft); color: var(--good); }
+.gterms { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.gterm { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; align-content: start; }
+.gth { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.gnote { margin: 0; font-size: .84rem; background: var(--warn-soft); color: var(--warn); border-radius: 8px; padding: 6px 10px; }
+.gtable td { vertical-align: middle; }
+.gcell { min-width: 92px; }
+.gcell small, .gfinal small { font-size: .74rem; color: var(--muted); }
+.gfinal small { display: block; }
+.gin { width: 76px; font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); text-align: right; }
+.gin:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.gin.bad { border-color: var(--bad); background: var(--bad-soft); }
+.gin.saving { opacity: .6; }
+.gv { font-weight: 500; }
+.gfinal b { font-size: 1.02rem; }
+.gscale summary, .ghist summary { cursor: pointer; font-size: .88rem; color: var(--accent); }
+.gscale table { width: auto; margin-top: 8px; font-size: .86rem; }
+.ghist ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; font-size: .88rem; }
+.ghist li { display: grid; grid-template-columns: 130px 1fr; gap: 10px; }
+.gcell { white-space: nowrap; }
+.gcell small { display: inline-block; margin-left: 8px; min-width: 34px; }
+.gtable td:nth-child(3) { min-width: 150px; }
+@media (max-width: 760px) { .gtable td:nth-child(3) .small { display: none; } .gtable th:nth-child(1), .gtable td:nth-child(1), .gtable th:nth-child(2), .gtable td:nth-child(2) { display: none; } .gin { width: 64px; } .ghist li { grid-template-columns: 1fr; gap: 0; } }
 @media (max-width: 760px) { .mylist { display: none; } .mycards { display: grid; } }
 @media (max-width: 1100px) { .teach .topbar .search { display: none; } }
 
@@ -655,7 +688,7 @@ tr.clickable td { transition: background-color .14s ease; }
 /* ----- responsive: desktop first (1440), usable on tablets ----- */
 @media (max-width: 1360px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .bottom { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .bottom > :first-child { grid-column: 1 / -1; } }
 @media (max-width: 1100px) {
-  .app { grid-template-columns: minmax(0, 1fr); }
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; }
   .topbar { position: static; grid-template-columns: minmax(0, 1fr) auto; }
   .topbar .search { grid-column: 1 / -1; grid-row: 2; }
   .side { position: static; height: auto; flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 6px 10px; }
@@ -723,7 +756,7 @@ const PART = { Lec: "Lecture", Lab: "Laboratory", PE: "PE", NSTP: "CWTS", Superv
 const COLLEGE_KEYS = ["CSBS", "CILS", "CBAPA", "COE"];
 const SCOPES = [["ALL", "All colleges"], ["CSBS", "CSBS"], ["CILS", "CILS"], ["CBAPA", "CBAPA"], ["COE", "COE"], ["GE", "GE Department"], ["RE", "Religious Education"]];
 const VIEWS = [["home", "Home"], ["dashboard", "Dashboard"], ["timetable", "Timetable"], ["faculty", "Faculty Loads"], ["profiles", "Faculty Profiles"], ["rooms", "Rooms"], ["sections", "Sections"],
-               ["courses", "Courses"], ["conflicts", "Conflicts"], ["approvals", "Approvals"], ["availability", "GE Availability"], ["submissions", "Submissions"], ["reports", "Reports"], ["org", "Organization"], ["settings", "Settings"], ["myclasses", "My Classes"], ["students", "Students"], ["payments", "Exam Payments"], ["examinees", "Examinees"]];
+               ["courses", "Courses"], ["conflicts", "Conflicts"], ["approvals", "Approvals"], ["availability", "GE Availability"], ["submissions", "Submissions"], ["reports", "Reports"], ["org", "Organization"], ["settings", "Settings"], ["myclasses", "My Schedule"], ["teach", "My Classes"], ["grades", "Grades"], ["students", "Students"], ["payments", "Exam Payments"], ["examinees", "Examinees"]];
 const ROLE_NAME = { registrar: "Registrar", dean: "Dean", associate_dean: "Associate Dean", chair: "Department Chair", ge_coordinator: "GE Coordinator", re_coordinator: "Religious Education Coordinator", teacher: "Teacher", treasurer: "Treasurer" };
 const TYPE_LABEL = { lec: "Lecture (major)", lab: "Laboratory block (3 h)", ge: "General education", pe: "PE", cwts: "CWTS (Saturday)", prac: "Practicum supervision" };
 const INTRO = new Set(DATA.intro || []);
@@ -1035,6 +1068,17 @@ const sbLoad = {
       Object.assign(exm, { periods: {}, roster: {}, students: {}, permits: {}, signed: {} });   // a database older than version 7
     }
   },
+  grades: async () => {
+    if (!BACKEND || !(myFaculty() || gradeReviewer())) return;
+    try {
+      const rows = await sbEvery(() => sb.from("grade_sheets").select("class_id, term, status").order("class_id").order("term"));
+      gr.sheets = Object.fromEntries(rows.map((r) => [`${r.class_id}|${r.term}`, r]));
+      if (gradeReviewer()) { const { data, error } = await sb.rpc("grade_queue"); if (error) throw error; gr.queue = data || []; }
+    } catch (e) {
+      if (isNetDown(e)) throw e;
+      gr.sheets = {}; gr.queue = [];          // a database older than version 10
+    }
+  },
   staff: async () => { if (isAdmin()) staffList = await sbAll(sb.from("staff").select("*").order("email")); },
   instructor_requests: async () => {
     instrRequests = {};
@@ -1103,6 +1147,7 @@ async function enter(session) {
       window._sbChannel.on("postgres_changes", { event: "*", schema: "public", table: t }, () => sbRefresh(t)));
     ["exam_periods", "visit_closed", "visits", "exam_payments", "settings"].forEach((t) =>
       window._sbChannel.on("postgres_changes", { event: "*", schema: "public", table: t }, () => sbRefresh("payments")));
+    window._sbChannel.on("postgres_changes", { event: "*", schema: "public", table: "grade_sheets" }, () => sbRefresh("grades"));
     ["exam_periods", "exam_payments", "exam_signatures", "enrollments"].forEach((t) =>
       window._sbChannel.on("postgres_changes", { event: "*", schema: "public", table: t }, () => sbRefresh("examinees")));
     window._sbChannel.subscribe();
@@ -1465,6 +1510,7 @@ const ICON = {
   faculty: svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-6 6.5-6s5.9 2.4 6.5 6M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c2 .8 3.2 2.8 3.5 5.7"/>'),
   rooms: svg('<path d="M4 21V5.5L12 3v18M12 7l8 2v12M2.5 21h19M7 8h2M7 12h2M7 16h2M15 12h2M15 16h2"/>'),
   permit: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M7 9h5M7 12.5h4"/><rect x="14" y="9" width="3.5" height="3.5" rx=".3"/><path d="M7 16h10"/>'),
+  grades: svg('<path d="M6 3.5h8.5L18 7v13.5H6z"/><path d="M14 3.5V7h4M9 11.5h6M9 15h6M9 18.5h3"/>'),
   cash: svg('<rect x="2.5" y="6" width="19" height="12" rx="1.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/>'),
   student: svg('<path d="M2.5 9 12 4.5 21.5 9 12 13.5z"/><path d="M6.5 11v5c1.5 1.6 3.4 2.5 5.5 2.5s4-.9 5.5-2.5v-5M21.5 9v5.5"/>'),
   review: svg('<path d="M9 3.5h6a1 1 0 0 1 1 1V6H8V4.5a1 1 0 0 1 1-1z"/><path d="M8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2"/><path d="m9 13.5 2 2 4-4.5"/>'),
@@ -1484,16 +1530,18 @@ function navGroups() {
   const has = (k) => (k !== "approvals" && k !== "submissions") || BACKEND;
   const name = Object.fromEntries(VIEWS);
   const g = (key, label, icon, keys, bottom) => ({ key, label, icon, bottom, views: keys.filter(has).map((k) => [k, name[k]]) });
-  if (isTeacher()) return [g("myclasses", "My Classes", "schedule", ["myclasses"]), myFaculty() && g("examinees", "Examinees", "permit", ["examinees"]), g("settings", "Settings", "settings", ["settings"], true)].filter(Boolean);
+  if (isTeacher()) return [g("myclasses", "My Schedule", "schedule", ["myclasses"]), myFaculty() && g("teach", "My Classes", "student", ["teach"]), myFaculty() && g("examinees", "Examinees", "permit", ["examinees"]), g("settings", "Settings", "settings", ["settings"], true)].filter(Boolean);
   if (isTreasurer()) return [g("payments", "Exam Payments", "cash", ["payments"]), g("settings", "Settings", "settings", ["settings"], true)];
-  return [g("home", "Home", "home", ["home"]), BACKEND && myFaculty() && g("myclasses", "My Classes", "faculty", ["myclasses"]), BACKEND && myFaculty() && g("examinees", "Examinees", "permit", ["examinees"]), g("dashboard", "Dashboard", "dashboard", ["dashboard"]),
+  return [g("home", "Home", "home", ["home"]), BACKEND && myFaculty() && g("myclasses", "My Schedule", "faculty", ["myclasses"]), BACKEND && myFaculty() && g("teach", "My Classes", "student", ["teach"]),
+    BACKEND && myFaculty() && g("examinees", "Examinees", "permit", ["examinees"]), gradeReviewer() && g("grades", "Grades", "grades", ["grades"]), g("dashboard", "Dashboard", "dashboard", ["dashboard"]),
     g("schedule", "Scheduling", "schedule", ["timetable", "sections", "courses"]), g("faculty", "Faculty", "faculty", ["profiles", "faculty", "availability"]),
     g("rooms", "Rooms", "rooms", ["rooms"]), g("review", "Review", "review", ["conflicts", "approvals", "submissions"]), studentOffice() && g("students", "Students", "student", ["students"]), canPay() && g("payments", "Exam Payments", "cash", ["payments"]),
     g("reports", "Reports", "reports", ["reports"]), g("org", "Organization", "org", ["org"]), g("settings", "Settings", "settings", ["settings"], true)].filter((x) => x && x.views.length);
 }
 const VIEW_NOTE = { timetable: "Book times, rooms and teachers", sections: "Each section's week", courses: "Every class of a course",
   faculty: "Teaching load of each instructor", profiles: "Rank, duties and classes", availability: "Free instructors for borrowed GE", conflicts: "Clashes and broken rules",
-  approvals: "Borrowed GE bookings", submissions: "Which departments are done", students: "Registrations and enrolled students", payments: "Treasurer visits before exams", examinees: "Exam permits of your students" };
+  approvals: "Borrowed GE bookings", submissions: "Which departments are done", students: "Registrations and enrolled students", payments: "Treasurer visits before exams", examinees: "Exam permits of your students",
+  myclasses: "Your teaching schedule", teach: "Your students and their grades", grades: "Approve and publish grades" };
 let flyKey = null, userMenuOpen = false, flyCounts = {}, flyTimer = null;
 const canHover = matchMedia("(hover: hover) and (pointer: fine)").matches;
 // Open a group's panel (or close it, with null) without redrawing the page.
@@ -1636,7 +1684,10 @@ function render() {
   if (BACKEND && !me.email) return;
   if (!allowedScopes().includes(state.scope)) state.scope = allowedScopes()[0];
   if ((state.view === "approvals" || state.view === "submissions") && !BACKEND) state.view = "dashboard";
-  if (isTeacher() && !["myclasses", "examinees", "settings"].includes(state.view)) state.view = "myclasses";
+  if (state.gradeView !== state.view) { state.gradeClass = null; state.gradeView = state.view; }
+  if (isTeacher() && !["myclasses", "teach", "examinees", "settings"].includes(state.view)) state.view = "myclasses";
+  if (state.view === "teach" && !(BACKEND && myFaculty())) state.view = isTeacher() ? "myclasses" : "home";
+  if (state.view === "grades" && !gradeReviewer()) state.view = isTeacher() ? "myclasses" : "home";
   if (state.view === "examinees" && !(BACKEND && myFaculty())) state.view = isTeacher() ? "myclasses" : "home";
   if (state.view === "myclasses" && !isTeacher() && !(BACKEND && myFaculty())) state.view = "home";
   if (state.view === "students" && !studentOffice()) state.view = "home";
@@ -1647,7 +1698,7 @@ function render() {
   const where = `${state.view}|${state.view === "dashboard" ? state.dashTab : ""}|${state.view === "profiles" ? state.profile || "" : ""}`;
   const moved = render.where !== where, sameView = render.where?.split("|")[0] === state.view;
   const fn = { home: renderHome, dashboard: renderDashboard, timetable: renderTimetable, faculty: renderFaculty, profiles: renderProfiles, rooms: renderRooms, sections: renderSections,
-               courses: renderCourses, conflicts: renderConflicts, approvals: renderApprovals, availability: renderAvailability, submissions: renderSubmissions, reports: renderReports, org: renderOrg, settings: renderSettings, myclasses: renderMyClasses, students: renderStudents, payments: renderPayments, examinees: renderExaminees }[state.view] || renderHome;
+               courses: renderCourses, conflicts: renderConflicts, approvals: renderApprovals, availability: renderAvailability, submissions: renderSubmissions, reports: renderReports, org: renderOrg, settings: renderSettings, myclasses: renderMyClasses, teach: renderTeach, grades: renderGrades, students: renderStudents, payments: renderPayments, examinees: renderExaminees }[state.view] || renderHome;
   const banner = !shared ? `<div class="banner">This copy is not connected to claude.ai, so bookings made here are not saved. Open the page on claude.ai to schedule.</div>`
     : dbStale ? `<div class="banner">The database has not been updated for this version of the page, so bookings can't be saved yet. ${isAdmin() ? "Run supabase/setup.sql once in the Supabase SQL Editor, then reload this page." : "Ask the Registrar to update the database."}</div>` : "";
   const next = page.cloneNode(false);           // the new version, built off-screen
@@ -2853,7 +2904,7 @@ function renderMyClasses(page) {
       ${when.length ? when.map((w) => `<div class="small">${when.length > 1 ? `<span class="muted">${esc(w.label)}:</span> ` : ""}${w.booked ? `<b>${esc(w.days)}</b> ${esc(w.time)} · ${esc(w.room)}` : `<span class="muted">Not scheduled yet</span>`}</div>`).join("")
         : `<div class="small muted">Off campus (placement)</div>`}</div>`;
   }).join("");
-  page.innerHTML = `${head("My Classes", `${esc(t.name)} · ${esc(t.rank || "Faculty")} · Department of ${esc(t.dept)}`,
+  page.innerHTML = `${head("My Schedule", `${esc(t.name)} · ${esc(t.rank || "Faculty")} · Department of ${esc(t.dept)}`,
       mine.length ? `<button type="button" class="btn" data-print="teacher" data-id="${esc(key)}">Print my teaching schedule…</button>` : "")}
     ${note}
     <div class="card"><div class="facts"><span><b>${mine.length}</b> class${mine.length === 1 ? "" : "es"}</span><span><b>${mine.reduce((a, c) => a + (classSize[c.id] || 0), 0)}</b> students</span><span><b>${lu}</b> of ${t.max} load units</span>
@@ -3144,6 +3195,190 @@ document.addEventListener("change", (ev) => {
 });
 document.addEventListener("input", (ev) => {
   if (ev.target.id === "paySearch") { state.paySearch = ev.target.value; $("payFound").innerHTML = payFound(); }
+});
+
+// ===== Grades: the teacher's classes, and the review by the department head and the Registrar =====
+// The teacher types a percentage (or INC or DRP) for the Prelim, the Midterm and the Finals. Each term is a sheet:
+// a draft, then submitted, approved by the head of the teacher's department, and published by the Registrar.
+const gr = { sheets: {}, cache: {}, loading: {}, queue: null };
+const TERMS = [["prelim", "Prelim"], ["midterm", "Midterm"], ["finals", "Finals"]];
+const TERM_NAME = Object.fromEntries(TERMS);
+const GRADE_TABLE = [[97, 1.0], [94, 1.25], [91, 1.5], [88, 1.75], [85, 2.0], [82, 2.25], [79, 2.5], [76, 2.75], [75, 3.0]];
+const pctGrade = (p) => { if (p == null || p === "") return null; const r = Math.round(Number(p)); const row = GRADE_TABLE.find(([min]) => r >= min); return row ? row[1] : 5.0; };
+const fmtGrade = (g) => g == null ? "" : (Math.round(g * 100) % 10 === 0 ? g.toFixed(1) : g.toFixed(2));
+const gradeValue = (x) => !x ? "" : x.mark || (x.score == null ? "" : String(Number(x.score)));
+const gradeEq = (x) => !x ? "" : x.mark ? (x.mark === "INC" ? "Incomplete" : "Dropped") : fmtGrade(pctGrade(x.score));
+function finalRating(gs) {
+  const xs = TERMS.map(([k]) => gs?.[k]);
+  if (xs.some((x) => x?.mark === "DRP")) return { label: "DRP", remark: "Dropped", cls: "none" };
+  if (xs.some((x) => x?.mark === "INC")) return { label: "INC", remark: "Incomplete", cls: "warn" };
+  if (xs.some((x) => !x || x.score == null)) return null;
+  const avg = xs.reduce((t, x) => t + Number(x.score), 0) / 3, g = pctGrade(avg);
+  return { label: fmtGrade(g), avg, remark: g <= 3 ? "Passed" : "Failed", cls: g <= 3 ? "good" : "bad" };
+}
+const SHEET_CHIP = { draft: `<span class="chip none">Not submitted</span>`, submitted: `<span class="chip warn">Waiting for approval</span>`,
+  approved: `<span class="chip info">Waiting for the Registrar</span>`, published: `<span class="chip good">Published</span>` };
+const gradeReviewer = () => !!BACKEND && ["chair", "ge_coordinator", "re_coordinator", "registrar", "dean"].includes(me.role);
+const sheetOf = (cid, term) => gr.sheets[`${cid}|${term}`]?.status || "draft";
+async function loadGradeSheet(cid) {
+  if (gr.loading[cid]) return;
+  gr.loading[cid] = true;
+  try {
+    const { data, error } = await sb.rpc("grade_sheet", { p_class: cid });
+    if (error) throw error;
+    gr.cache[cid] = data || { missing: true };
+  } catch (e) { toast(sbMessage(e)); gr.cache[cid] = { missing: true }; }
+  gr.loading[cid] = false;
+  render();
+}
+async function reloadGrades(cid) {
+  await sbLoad.grades();
+  if (cid) { gr.cache[cid] = null; await loadGradeSheet(cid); } else render();
+}
+function renderTeach(page) {
+  if (state.gradeClass) return renderGradeClass(page);
+  const key = myFaculty();
+  const mine = DATA.classes.filter((c) => teacherOf(c)?.key === key)
+    .sort((a, b) => a.course.localeCompare(b.course, undefined, { numeric: true }) || numSort(a.section, b.section));
+  const waiting = mine.filter((c) => TERMS.some(([k]) => sheetOf(c.id, k) === "draft")).length;
+  page.innerHTML = `${head("My Classes", "Open a class to see your students and enter their grades. Students see a grade once the Registrar publishes it.")}
+    ${mine.length ? `<div class="tcards">${mine.map((c) => { const co = DATA.courses[c.course];
+      return `<button type="button" class="tcard" data-gradeopen="${esc(c.id)}"><span class="tc1"><b>${esc(c.course)}</b><span class="chip none">${esc(c.section)}</span></span>
+        <span class="small muted">${esc(co.title)}</span><span class="small">${classSize[c.id] || 0} student${classSize[c.id] === 1 ? "" : "s"} · ${co.credits} unit${co.credits === 1 ? "" : "s"}</span>
+        <span class="tterms">${TERMS.map(([k, l]) => `<span class="tt ${sheetOf(c.id, k)}" title="${l}: ${esc(SHEET_CHIP[sheetOf(c.id, k)].replace(/<[^>]+>/g, ""))}">${l}</span>`).join("")}</span></button>`; }).join("")}</div>
+      <p class="small muted">${waiting ? `${waiting} class${waiting === 1 ? " has" : "es have"} grades still to submit. ` : ""}Each term shows its state: gray is not submitted, yellow waits for approval, blue waits for the Registrar, green is published.</p>`
+      : `<div class="card"><p class="empty" style="margin:0">No classes are assigned to you yet.</p></div>`}`;
+}
+function renderGradeClass(page) {
+  const cid = state.gradeClass, d = gr.cache[cid];
+  const back = `<button type="button" class="btn" data-gradeback="1">&#8249; Back</button>`;
+  if (!d) { if (d === undefined || d === null) loadGradeSheet(cid); page.innerHTML = `${head("Grades", "Opening the class...", back)}`; return; }
+  if (d.missing) { page.innerHTML = `${head("Grades", "This class cannot be opened.", back)}`; return; }
+  const co = DATA.courses[d.course] || { title: "", credits: "" };
+  const lastNote = (term) => d.log.find((l) => l.term === term && (l.action === "return" || l.action === "unlock"));
+  const termCard = (k, l) => {
+    const sh = d.sheets[k], st = sh.status, blanks = d.students.filter((s) => !gradeValue(s.grades[k])).length;
+    const note = st === "draft" && sh.note ? lastNote(k) : null;
+    const when = st === "published" ? `Published ${esc(stuDate(sh.published_at))}` : st === "approved" ? `Approved ${esc(stuDate(sh.approved_at))}` : st === "submitted" ? `Submitted ${esc(stuDate(sh.submitted_at))}`
+      : d.mine ? (blanks ? `${blanks} of ${d.students.length} blank` : "All grades entered") : "The teacher has not submitted yet";
+    const acts = [];
+    if (d.mine && st === "draft") acts.push(`<button type="button" class="btn primary" data-gsubmit="${k}"${blanks || !d.students.length ? " disabled" : ""}>Submit ${l}</button>`);
+    if (d.can_approve && st === "submitted") acts.push(`<button type="button" class="btn primary" data-greview="${k}" data-ok="1">Approve</button><button type="button" class="btn" data-greview="${k}" data-ok="0">Send back</button>`);
+    if (d.registrar && st === "approved") acts.push(`<button type="button" class="btn primary" data-gpublish="${k}">Publish</button>`);
+    if (d.registrar && st !== "draft") acts.push(`<button type="button" class="btn" data-gunlock="${k}">Unlock</button>`);
+    return `<div class="gterm"><div class="gth"><b>${l}</b>${SHEET_CHIP[st]}</div><span class="small muted">${when}</span>
+      ${note ? `<p class="gnote">${note.action === "return" ? "Sent back" : "Unlocked by the Registrar"}: ${esc(note.detail || "")}</p>` : ""}
+      ${acts.length ? `<div class="actions">${acts.join("")}</div>` : ""}</div>`;
+  };
+  const cell = (s, k) => {
+    const x = s.grades[k], st = d.sheets[k].status;
+    if (d.mine && st === "draft") return `<td class="gcell"><input class="gin" data-gin="${k}|${esc(s.user_id)}" value="${esc(gradeValue(x))}" inputmode="decimal" autocomplete="off" aria-label="${esc(TERM_NAME[k])} grade of ${esc(s.name)}"><small>${esc(gradeEq(x))}</small></td>`;
+    return `<td class="gcell"><span class="gv">${esc(gradeValue(x))}</span><small>${esc(gradeEq(x))}</small></td>`;
+  };
+  const rows = d.students.map((s, i) => { const f = finalRating(s.grades);
+    return `<tr data-guid="${esc(s.user_id)}"><td class="num muted">${i + 1}</td><td class="mono">${esc(s.student_no || "")}</td><td><b>${esc(s.name)}</b><div class="small muted">${esc(s.program)} · ${esc(s.section)}</div></td>
+      ${TERMS.map(([k]) => cell(s, k)).join("")}<td class="gfinal">${f ? `<b>${esc(f.label)}</b>${f.avg != null ? `<small>${f.avg.toFixed(1)}%</small>` : ""}` : ""}</td>
+      <td>${f ? `<span class="chip ${f.cls}">${f.remark}</span>` : ""}</td></tr>`; }).join("");
+  const act = { edit: "changed", submit: "submitted the", return: "sent back the", approve: "approved the", publish: "published the", unlock: "unlocked the" };
+  const log = d.log.map((l) => `<li><span class="small muted">${esc(new Date(l.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</span>
+    <span><b>${esc(l.by || "Someone")}</b> ${l.action === "edit" ? `changed the ${esc(TERM_NAME[l.term] || l.term)} grade of ${esc(l.student || "a student")}: ${esc(l.detail || "")}`
+      : `${act[l.action] || l.action} ${esc(TERM_NAME[l.term] || l.term)} grades${l.detail ? `: ${esc(l.detail)}` : ""}`}</span></li>`).join("");
+  page.innerHTML = `${head(`${esc(d.course)} · ${esc(d.section)}`, `${esc(co.title)} · ${co.credits} units · ${esc(d.teacher || "No teacher")}${d.department ? ` · Department of ${esc(d.department)}` : ""}`, back)}
+    <div class="gterms">${TERMS.map(([k, l]) => termCard(k, l)).join("")}</div>
+    <div class="card">${d.students.length ? `<div class="scroll"><table class="gtable"><thead><tr><th class="num">#</th><th>Student no.</th><th>Name</th>${TERMS.map(([, l]) => `<th>${l}</th>`).join("")}<th>Final rating</th><th>Remarks</th></tr></thead><tbody>${rows}</tbody></table></div>`
+      : `<p class="empty" style="margin:0">No students are enrolled in this class yet.</p>`}
+      ${d.mine ? `<p class="small muted" style="margin:0">Type a percentage from 0 to 100, or INC or DRP. Each grade saves when you leave the box, and Enter moves down. The final rating is the average of the three terms.</p>` : ""}
+      <details class="gscale"><summary>Grading scale</summary><table><thead><tr><th>Percentage</th><th>Grade</th></tr></thead><tbody>
+        ${GRADE_TABLE.map(([min, g], i) => `<tr><td>${i ? `${min} to ${GRADE_TABLE[i - 1][0] - 1}` : `${min} to 100`}</td><td>${fmtGrade(g)}</td></tr>`).join("")}
+        <tr><td>Below 75</td><td>5.0 (Failed)</td></tr><tr><td>INC</td><td>Incomplete</td></tr><tr><td>DRP</td><td>Dropped</td></tr></tbody></table></details></div>
+    ${log ? `<div class="card"><details class="ghist"><summary>History (${d.log.length})</summary><ul>${log}</ul></details></div>` : ""}`;
+}
+function renderGrades(page) {
+  if (state.gradeClass) return renderGradeClass(page);
+  if (!gr.queue) { page.innerHTML = `${head("Grades", "Loading...")}`; return; }
+  const reg = me.role === "registrar";
+  const has = (c, st) => TERMS.some(([k]) => c.sheets[k].status === st);
+  const tabs = reg ? [["todo", "To publish", (c) => has(c, "approved")], ["wait", "Waiting for approval", (c) => has(c, "submitted")], ["done", "Published", (c) => has(c, "published")], ["all", "All classes", () => true]]
+    : me.role === "dean" ? [["all", "All classes", () => true]] : [["todo", "To approve", (c) => has(c, "submitted")], ["all", "All classes", () => true]];
+  const tab = tabs.find((t) => t[0] === state.gradeTab) || tabs[0];
+  const q = (state.gradeSearch || "").trim().toLowerCase();
+  const list = gr.queue.filter(tab[2]).filter((c) => !q || `${c.course} ${c.section} ${c.teacher || ""}`.toLowerCase().includes(q));
+  const nApproved = gr.queue.reduce((t, c) => t + TERMS.filter(([k]) => c.sheets[k].status === "approved").length, 0);
+  const who = reg ? "Publish approved grades so students see them. Only you can unlock grades." : me.role === "dean" ? "Grades of every class." :
+    `Approve the grades of the teachers in ${me.role === "chair" ? `the Department of ${esc(me.department)}` : me.role === "ge_coordinator" ? "General Education" : "Religious Education"}. The Registrar then publishes them.`;
+  page.innerHTML = `${head("Grades", who, reg && nApproved ? `<button type="button" class="btn primary" data-gpuball="1">Publish all approved (${nApproved})</button>` : "")}
+    <div class="card" style="gap:10px"><div class="headrow"><div class="pills">${tabs.map(([k, l, f]) => `<button type="button" class="pill" data-gtab="${k}" aria-pressed="${k === tab[0]}">${l} <small>${gr.queue.filter(f).length}</small></button>`).join("")}</div>
+      <label class="form stusel"><input type="search" id="gradeSearch" placeholder="Course, section or teacher" value="${esc(state.gradeSearch || "")}" autocomplete="off"></label></div>
+      ${list.length ? `<div class="scroll"><table><thead><tr><th>Course</th><th>Section</th><th>Teacher</th><th class="num">Students</th>${TERMS.map(([, l]) => `<th>${l}</th>`).join("")}<th></th></tr></thead><tbody>
+        ${list.slice(0, 300).map((c) => `<tr><td><b>${esc(c.course)}</b><div class="small muted">${esc(DATA.courses[c.course]?.title || "")}</div></td><td>${esc(c.section)}</td><td>${esc(c.teacher || "")}</td><td class="num">${c.students}</td>
+          ${TERMS.map(([k]) => `<td>${SHEET_CHIP[c.sheets[k].status]}</td>`).join("")}<td><button type="button" class="btn" data-gradeopen="${esc(c.class_id)}">Open</button></td></tr>`).join("")}</tbody></table></div>`
+        : `<p class="empty" style="margin:0">${tab[0] === "todo" ? "Nothing is waiting for you." : "No classes match."}</p>`}</div>`;
+}
+document.addEventListener("click", async (ev) => {
+  const t = ev.target.closest("[data-gradeopen], [data-gradeback], [data-gsubmit], [data-greview], [data-gpublish], [data-gunlock], [data-gpuball], [data-gtab]");
+  if (!t || t.disabled) return;
+  const ds = t.dataset, cid = state.gradeClass;
+  if (ds.gradeopen) { state.gradeClass = ds.gradeopen; gr.cache[ds.gradeopen] = null; render(); return; }
+  if (ds.gradeback) { state.gradeClass = null; if (state.view === "grades") await sbLoad.grades(); render(); return; }
+  if (ds.gtab) { state.gradeTab = ds.gtab; render(); return; }
+  const d = gr.cache[cid];
+  let call, done;
+  if (ds.gsubmit) {
+    if (!window.confirm(`Submit the ${TERM_NAME[ds.gsubmit]} grades of ${d.course} ${d.section} for approval? You can't change them after this unless the Registrar unlocks them.`)) return;
+    call = sb.rpc("submit_grades", { p_class: cid, p_term: ds.gsubmit }); done = `${TERM_NAME[ds.gsubmit]} grades submitted for approval.`;
+  } else if (ds.greview) {
+    let note = null;
+    if (ds.ok === "0") { note = window.prompt(`Why are the ${TERM_NAME[ds.greview]} grades sent back? The teacher sees this.`); if (!note || !note.trim()) return; }
+    call = sb.rpc("review_grades", { p_class: cid, p_term: ds.greview, p_approve: ds.ok === "1", p_note: note });
+    done = ds.ok === "1" ? `${TERM_NAME[ds.greview]} grades approved. The Registrar publishes them next.` : `${TERM_NAME[ds.greview]} grades sent back to the teacher.`;
+  } else if (ds.gpublish) {
+    call = sb.rpc("publish_grades", { p_class: cid, p_term: ds.gpublish }); done = `${TERM_NAME[ds.gpublish]} grades published. Students can see them now.`;
+  } else if (ds.gunlock) {
+    const note = window.prompt(`Why unlock the ${TERM_NAME[ds.gunlock]} grades? The teacher sees this, and students no longer see these grades until they are published again.`);
+    if (!note || !note.trim()) return;
+    call = sb.rpc("unlock_grades", { p_class: cid, p_term: ds.gunlock, p_note: note }); done = `${TERM_NAME[ds.gunlock]} grades unlocked. The teacher can change them now.`;
+  } else if (ds.gpuball) {
+    if (!window.confirm("Publish every approved grade sheet? Students see the grades right away.")) return;
+    call = sb.rpc("publish_grades", { p_class: null, p_term: null }); done = null;
+  }
+  t.disabled = true;
+  const { data, error } = await call;
+  if (error) { t.disabled = false; toast(sbMessage(error)); return; }
+  await reloadGrades(ds.gpuball ? null : cid);
+  toast(done || `${data} grade sheet${data === 1 ? "" : "s"} published. Students can see them now.`);
+});
+async function saveGradeInput(inp) {
+  const [term, uid] = inp.dataset.gin.split("|"), cid = state.gradeClass, d = gr.cache[cid];
+  const s = d?.students.find((x) => x.user_id === uid);
+  if (!s) return;
+  let v = inp.value.trim().toUpperCase();
+  if (v && !["INC", "DRP"].includes(v) && !(/^\d{1,3}(\.\d{1,2})?$/.test(v) && Number(v) <= 100)) {
+    inp.classList.add("bad"); toast("Type a percentage from 0 to 100, or INC or DRP."); return;
+  }
+  if (/^\d/.test(v)) v = String(Number(v));
+  inp.classList.remove("bad");
+  if (v === gradeValue(s.grades[term])) { inp.value = v; return; }
+  inp.classList.add("saving");
+  const { error } = await sb.rpc("save_grades", { p_class: cid, p_term: term, p_rows: [{ user_id: uid, value: v }] });
+  inp.classList.remove("saving");
+  if (error) { inp.classList.add("bad"); toast(sbMessage(error)); return; }
+  const was = gradeValue(s.grades[term]) || "blank";
+  if (!v) delete s.grades[term]; else s.grades[term] = /^\d/.test(v) ? { score: Number(v), mark: null } : { score: null, mark: v };
+  inp.value = v;
+  d.log.unshift({ term, action: "edit", detail: `${was} to ${v || "blank"}`, by: "You", at: new Date().toISOString(), student: s.name.split(" ").slice(0, 2).join(" ") });
+  render();
+}
+document.addEventListener("change", (ev) => { if (ev.target.matches?.(".gin")) saveGradeInput(ev.target); });
+document.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Enter" || !ev.target.matches?.(".gin")) return;
+  ev.preventDefault();
+  const term = ev.target.dataset.gin.split("|")[0];
+  const all = [...document.querySelectorAll(`.gin[data-gin^="${term}|"]`)];
+  const next = all[all.indexOf(ev.target) + 1];
+  if (next) { next.focus(); next.select(); } else ev.target.blur();
+});
+document.addEventListener("input", (ev) => {
+  if (ev.target.id === "gradeSearch") { state.gradeSearch = ev.target.value; render(); $("gradeSearch")?.focus(); }
 });
 
 // ===== Examinees: the exam permits of an instructor's students =====

@@ -1015,6 +1015,254 @@ language sql stable security definer set search_path = public as $$
   where s.user_id = auth.uid() and s.status = 'approved'
 $$;
 
+-- ---------- grades ----------
+-- Each class has a grade sheet for the Prelim, the Midterm and the Finals. The teacher types percentages
+-- while the sheet is a draft, then submits it. The head of the teacher department approves it (the chair, or
+-- the GE or RE coordinator), and the Registrar publishes it so the students see it. Only the Registrar unlocks
+-- a sheet to fix it. Every change and every step is kept in grade_log.
+create table if not exists public.grade_sheets (
+  class_id     text not null references public.classes(id) on delete cascade,
+  term         text not null check (term in ('prelim', 'midterm', 'finals')),
+  status       text not null default 'draft' check (status in ('draft', 'submitted', 'approved', 'published')),
+  submitted_by text, submitted_at timestamptz,
+  approved_by  text, approved_at  timestamptz,
+  published_by text, published_at timestamptz,
+  note         text,
+  updated_at   timestamptz not null default now(),
+  primary key (class_id, term)
+);
+create table if not exists public.grades (
+  class_id   text not null references public.classes(id) on delete cascade,
+  term       text not null check (term in ('prelim', 'midterm', 'finals')),
+  user_id    uuid not null references public.students(user_id) on delete cascade,
+  score      numeric(5, 2) check (score between 0 and 100),
+  mark       text check (mark in ('INC', 'DRP')),
+  updated_by text,
+  updated_at timestamptz not null default now(),
+  check (score is null or mark is null),
+  primary key (class_id, term, user_id)
+);
+create index if not exists grades_user on public.grades (user_id);
+create table if not exists public.grade_log (
+  id       bigserial primary key,
+  class_id text not null references public.classes(id) on delete cascade,
+  term     text not null,
+  user_id  uuid,
+  action   text not null,
+  detail   text,
+  by_email text,
+  by_name  text,
+  at       timestamptz not null default now()
+);
+create index if not exists grade_log_class on public.grade_log (class_id, term);
+
+-- The grade equivalent of a percentage: 97 and up is 1.0, 75 is 3.0 (passing), below 75 is 5.0.
+create or replace function public.pct_grade(p numeric) returns numeric
+language sql immutable set search_path = public as $$
+  select case when p is null then null
+    when round(p) >= 97 then 1.00 when round(p) >= 94 then 1.25 when round(p) >= 91 then 1.50
+    when round(p) >= 88 then 1.75 when round(p) >= 85 then 2.00 when round(p) >= 82 then 2.25
+    when round(p) >= 79 then 2.50 when round(p) >= 76 then 2.75 when round(p) >= 75 then 3.00 else 5.00 end
+$$;
+-- The department of the teacher of a class: its head approves the grades.
+create or replace function public.grade_dept(cid text) returns text
+language sql stable security definer set search_path = public as $$
+  select f.department from public.faculty f where f.key = public.class_teacher(cid)
+$$;
+create or replace function public.can_approve_grades(cid text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(case st.role
+    when 'chair' then st.department = public.grade_dept(cid)
+    when 'ge_coordinator' then public.grade_dept(cid) = 'General Education'
+    when 're_coordinator' then public.grade_dept(cid) = 'Religious Education'
+    else false end, false)
+  from (select (public.my_staff()).*) st
+$$;
+create or replace function public.is_registrar() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((public.my_staff()).role = 'registrar', false)
+$$;
+create or replace function public.sheet_status(cid text, t text) returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce((select status from public.grade_sheets where class_id = cid and term = t), 'draft')
+$$;
+create or replace function public.log_grade(cid text, t text, uid uuid, act text, det text) returns void
+language sql security definer set search_path = public as $$
+  insert into public.grade_log (class_id, term, user_id, action, detail, by_email, by_name)
+  values (cid, t, uid, act, det, (public.my_staff()).email,
+    coalesce((select f.name from public.faculty f where f.key = (public.my_staff()).faculty_key), nullif((public.my_staff()).full_name, '')))
+$$;
+
+-- The teacher saves grades while the sheet is a draft. Each row is {"user_id": ..., "value": "87" or "INC" or "DRP" or ""}.
+create or replace function public.save_grades(p_class text, p_term text, p_rows jsonb) returns int
+language plpgsql security definer set search_path = public as $$
+declare r jsonb; v text; sc numeric; mk text; old public.grades; n int := 0; uid uuid;
+begin
+  if not public.teaches(p_class) then raise exception 'Only the teacher of this class enters its grades.'; end if;
+  if p_term not in ('prelim', 'midterm', 'finals') then raise exception 'Unknown grading term.'; end if;
+  if public.sheet_status(p_class, p_term) <> 'draft' then raise exception 'These grades are already submitted. Ask the Registrar to unlock them.'; end if;
+  for r in select * from jsonb_array_elements(coalesce(p_rows, '[]'::jsonb)) loop
+    uid := (r ->> 'user_id')::uuid;
+    if not exists (select 1 from public.enrollments e join public.students s on s.user_id = e.user_id
+                   where e.class_id = p_class and e.user_id = uid and s.status = 'approved') then
+      raise exception 'A student in the list is not enrolled in this class.';
+    end if;
+    v := upper(trim(coalesce(r ->> 'value', '')));
+    sc := null; mk := null;
+    if v in ('INC', 'DRP') then mk := v;
+    elsif v <> '' then
+      if v !~ '^[0-9]{1,3}(\.[0-9]{1,2})?$' or v::numeric > 100 then raise exception 'Type a percentage from 0 to 100, or INC or DRP.'; end if;
+      sc := v::numeric;
+    end if;
+    select * into old from public.grades g where g.class_id = p_class and g.term = p_term and g.user_id = uid;
+    if old.user_id is not null and old.score is not distinct from sc and old.mark is not distinct from mk then continue; end if;
+    if sc is null and mk is null then
+      delete from public.grades g where g.class_id = p_class and g.term = p_term and g.user_id = uid;
+    else
+      insert into public.grades (class_id, term, user_id, score, mark, updated_by) values (p_class, p_term, uid, sc, mk, (public.my_staff()).email)
+      on conflict (class_id, term, user_id) do update set score = excluded.score, mark = excluded.mark, updated_by = excluded.updated_by, updated_at = now();
+    end if;
+    perform public.log_grade(p_class, p_term, uid, 'edit',
+      coalesce(old.mark, old.score::text, 'blank') || ' to ' || coalesce(mk, sc::text, 'blank'));
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+
+-- The teacher submits a complete sheet for approval.
+create or replace function public.submit_grades(p_class text, p_term text) returns void
+language plpgsql security definer set search_path = public as $$
+declare missing int;
+begin
+  if not public.teaches(p_class) then raise exception 'Only the teacher of this class submits its grades.'; end if;
+  if public.sheet_status(p_class, p_term) <> 'draft' then raise exception 'These grades are already submitted.'; end if;
+  select count(*) into missing from public.enrollments e join public.students s on s.user_id = e.user_id
+    where e.class_id = p_class and s.status = 'approved'
+      and not exists (select 1 from public.grades g where g.class_id = p_class and g.term = p_term and g.user_id = e.user_id);
+  if missing > 0 then raise exception 'Every student needs a grade, INC or DRP before you submit. % still blank.', missing; end if;
+  if not exists (select 1 from public.enrollments e where e.class_id = p_class) then raise exception 'This class has no students yet.'; end if;
+  insert into public.grade_sheets (class_id, term, status, submitted_by, submitted_at, note)
+  values (p_class, p_term, 'submitted', (public.my_staff()).email, now(), null)
+  on conflict (class_id, term) do update set status = 'submitted', submitted_by = excluded.submitted_by, submitted_at = now(),
+    approved_by = null, approved_at = null, published_by = null, published_at = null, note = null, updated_at = now();
+  perform public.log_grade(p_class, p_term, null, 'submit', null);
+end $$;
+
+-- The head of the teacher department approves, or sends the sheet back to the teacher with a note.
+create or replace function public.review_grades(p_class text, p_term text, p_approve boolean, p_note text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.can_approve_grades(p_class) then raise exception 'Only the head of the teacher department approves these grades.'; end if;
+  if public.sheet_status(p_class, p_term) <> 'submitted' then raise exception 'These grades are not waiting for approval.'; end if;
+  if not p_approve and nullif(trim(coalesce(p_note, '')), '') is null then raise exception 'Write why the grades are sent back.'; end if;
+  update public.grade_sheets set status = case when p_approve then 'approved' else 'draft' end,
+    approved_by = case when p_approve then (public.my_staff()).email end, approved_at = case when p_approve then now() end,
+    note = case when p_approve then null else trim(p_note) end, updated_at = now()
+  where class_id = p_class and term = p_term;
+  perform public.log_grade(p_class, p_term, null, case when p_approve then 'approve' else 'return' end, nullif(trim(coalesce(p_note, '')), ''));
+end $$;
+
+-- The Registrar publishes approved sheets, so the students see them. Returns how many were published.
+create or replace function public.publish_grades(p_class text, p_term text) returns int
+language plpgsql security definer set search_path = public as $$
+declare x record; n int := 0;
+begin
+  if not public.is_registrar() then raise exception 'Only the Registrar publishes grades.'; end if;
+  for x in select class_id, term from public.grade_sheets
+           where status = 'approved' and (p_class is null or class_id = p_class) and (p_term is null or term = p_term) loop
+    update public.grade_sheets set status = 'published', published_by = (public.my_staff()).email, published_at = now(), updated_at = now()
+    where class_id = x.class_id and term = x.term;
+    perform public.log_grade(x.class_id, x.term, null, 'publish', null);
+    n := n + 1;
+  end loop;
+  if p_class is not null and n = 0 then raise exception 'These grades are not approved yet.'; end if;
+  return n;
+end $$;
+
+-- Only the Registrar unlocks a sheet, back to a draft, so the teacher can fix it.
+create or replace function public.unlock_grades(p_class text, p_term text, p_note text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_registrar() then raise exception 'Only the Registrar unlocks grades.'; end if;
+  if public.sheet_status(p_class, p_term) = 'draft' then raise exception 'These grades are not locked.'; end if;
+  if nullif(trim(coalesce(p_note, '')), '') is null then raise exception 'Write why the grades are unlocked.'; end if;
+  update public.grade_sheets set status = 'draft', submitted_by = null, submitted_at = null, approved_by = null, approved_at = null,
+    published_by = null, published_at = null, note = trim(p_note), updated_at = now()
+  where class_id = p_class and term = p_term;
+  perform public.log_grade(p_class, p_term, null, 'unlock', trim(p_note));
+end $$;
+
+-- One class: its students, the three grade sheets and the history. For the teacher, the approver and the Registrar.
+-- Draft grades show to the teacher only.
+create or replace function public.grade_sheet(p_class text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('class_id', c.id, 'course', c.course, 'section', c.section,
+    'teacher', (select f.name from public.faculty f where f.key = public.class_teacher(c.id)),
+    'department', public.grade_dept(c.id), 'mine', public.teaches(c.id), 'can_approve', public.can_approve_grades(c.id),
+    'registrar', public.is_registrar(),
+    'sheets', (select jsonb_object_agg(t, jsonb_build_object('status', coalesce(gs.status, 'draft'), 'note', gs.note,
+        'submitted_at', gs.submitted_at, 'approved_at', gs.approved_at, 'approved_by', gs.approved_by, 'published_at', gs.published_at))
+      from unnest(array['prelim', 'midterm', 'finals']) t left join public.grade_sheets gs on gs.class_id = c.id and gs.term = t),
+    'students', coalesce((select jsonb_agg(jsonb_build_object('user_id', s.user_id, 'student_no', s.student_no,
+        'name', s.last_name || ', ' || s.first_name || coalesce(' ' || nullif(s.middle_name, ''), ''), 'program', s.program, 'section', s.section,
+        'grades', coalesce((select jsonb_object_agg(g.term, jsonb_build_object('score', g.score, 'mark', g.mark))
+          from public.grades g where g.class_id = c.id and g.user_id = s.user_id
+            and (public.teaches(c.id) or public.sheet_status(c.id, g.term) <> 'draft')), '{}'::jsonb))
+        order by s.last_name, s.first_name)
+      from public.enrollments e join public.students s on s.user_id = e.user_id where e.class_id = c.id and s.status = 'approved'), '[]'::jsonb),
+    'log', coalesce((select jsonb_agg(jsonb_build_object('term', l.term, 'action', l.action, 'detail', l.detail, 'by', coalesce(l.by_name, l.by_email),
+        'at', l.at, 'student', (select s.last_name || ', ' || s.first_name from public.students s where s.user_id = l.user_id)) order by l.at desc, l.id desc)
+      from public.grade_log l where l.class_id = c.id), '[]'::jsonb))
+  from public.classes c
+  where c.id = p_class and (public.teaches(c.id) or public.can_approve_grades(c.id) or public.is_admin())
+$$;
+
+-- The sheets an approver or the Registrar works on: every class in their scope, with the status of each term.
+create or replace function public.grade_queue() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('class_id', c.id, 'course', c.course, 'section', c.section,
+      'teacher', (select f.name from public.faculty f where f.key = public.class_teacher(c.id)), 'department', public.grade_dept(c.id),
+      'students', (select count(*) from public.enrollments e where e.class_id = c.id),
+      'sheets', (select jsonb_object_agg(t, jsonb_build_object('status', coalesce(gs.status, 'draft'), 'at', coalesce(gs.published_at, gs.approved_at, gs.submitted_at)))
+        from unnest(array['prelim', 'midterm', 'finals']) t left join public.grade_sheets gs on gs.class_id = c.id and gs.term = t))
+    order by c.course, c.section), '[]'::jsonb)
+  from public.classes c
+  where c.sem = (select min(sem) from public.classes)
+    and (public.is_admin() or public.can_approve_grades(c.id))
+$$;
+
+-- What the student sees: their published grades.
+create or replace function public.my_grades() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('class_id', g.class_id, 'term', g.term, 'score', g.score, 'mark', g.mark,
+      'grade', public.pct_grade(g.score), 'published_at', gs.published_at)), '[]'::jsonb)
+  from public.grades g join public.grade_sheets gs on gs.class_id = g.class_id and gs.term = g.term and gs.status = 'published'
+  where g.user_id = auth.uid()
+    and exists (select 1 from public.students s where s.user_id = auth.uid() and s.status = 'approved')
+$$;
+
+alter table public.grade_sheets enable row level security;
+alter table public.grades       enable row level security;
+alter table public.grade_log    enable row level security;
+drop policy if exists read_grade_sheets on public.grade_sheets;
+create policy read_grade_sheets on public.grade_sheets for select to authenticated using (true);
+-- A teacher reads the grades of their own classes. The head of the department and the Registrar read them once submitted.
+-- A student reads only their own published grades. Nobody writes them except through the functions above.
+drop policy if exists read_grades on public.grades;
+create policy read_grades on public.grades for select to authenticated using (
+  public.teaches(class_id)
+  or (public.sheet_status(class_id, term) <> 'draft' and (public.can_approve_grades(class_id) or public.is_admin()))
+  or (user_id = auth.uid() and public.sheet_status(class_id, term) = 'published'));
+drop policy if exists read_grade_log on public.grade_log;
+create policy read_grade_log on public.grade_log for select to authenticated using (
+  public.teaches(class_id) or public.can_approve_grades(class_id) or public.is_admin());
+grant select on public.grade_sheets, public.grades, public.grade_log to authenticated;
+grant execute on function public.pct_grade(numeric), public.grade_dept(text), public.can_approve_grades(text), public.is_registrar(),
+  public.sheet_status(text, text), public.save_grades(text, text, jsonb), public.submit_grades(text, text),
+  public.review_grades(text, text, boolean, text), public.publish_grades(text, text), public.unlock_grades(text, text, text),
+  public.grade_sheet(text), public.grade_queue(), public.my_grades() to authenticated;
+revoke execute on function public.log_grade(text, text, uuid, text, text) from public, anon, authenticated;
+
 -- ---------- row level security ----------
 alter table public.faculty         enable row level security;
 alter table public.classes         enable row level security;
@@ -1203,6 +1451,7 @@ do $$ begin
   begin alter publication supabase_realtime add table public.visit_closed; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.exam_periods; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.exam_signatures; exception when duplicate_object then null; end;
+  begin alter publication supabase_realtime add table public.grade_sheets; exception when duplicate_object then null; end;
 end $$;
 
 
@@ -1852,6 +2101,6 @@ delete from public.ge_decisions where class_id in (select class_id from public.g
 delete from public.ge_requests where requested_by = 'setup';
 
 -- Last step: record the version of this setup, so the page knows the database is up to date.
-update public.settings set schema_version = 9 where id = 1;
+update public.settings set schema_version = 10 where id = 1;
 -- Tell Supabase to pick up the new and changed functions right away.
 notify pgrst, 'reload schema';

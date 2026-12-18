@@ -198,6 +198,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .ptable td.mono { white-space: nowrap; }
 .signed { color: var(--good); font-weight: 500; }
 .pfoot { font-size: .82rem; color: var(--muted); }
+.gradetbl td.num b { font-weight: 600; }
+.gradetbl .fg { color: var(--navy); font-size: 1.02rem; }
 .docwrap { max-width: 860px; margin: 0 auto; padding: 24px 16px 40px; display: grid; gap: 14px; }
 .docbar { justify-content: flex-end; }
 .pdoc { max-width: none; }
@@ -454,7 +456,7 @@ const PAGES = {
 };
 const groupOf = (p) => Object.keys(GROUPS).find((g) => GROUPS[g].pages.includes(p)) || "home";
 
-let exams = [], visitInfo = {}, examEdit = false, pickDay = null, calMonth = null, permitFor = null;
+let grades = [], exams = [], visitInfo = {}, examEdit = false, pickDay = null, calMonth = null, permitFor = null;
 let sb = null, session = null, student = null, portal = null, info = { school_year: null, semester: null, full: [] };
 let flash = null, editing = false, sideOpen = localStorage.getItem("laucv-side") !== "closed", menuOpen = false, schedMode = "week", searchOn = 0;
 const approved = () => student?.status === "approved";
@@ -860,18 +862,41 @@ function viewRegistration() {
 }
 
 // ---------- Courses and Grades ----------
+// Published grades: the Prelim, the Midterm and the Finals of each class, and the final rating (their average).
+const TERMS = [["prelim", "Prelim"], ["midterm", "Midterm"], ["finals", "Finals"]];
+const GRADE_TABLE = [[97, 1.0], [94, 1.25], [91, 1.5], [88, 1.75], [85, 2.0], [82, 2.25], [79, 2.5], [76, 2.75], [75, 3.0]];
+const pctGrade = (p) => { const r = Math.round(Number(p)); const row = GRADE_TABLE.find(([min]) => r >= min); return row ? row[1] : 5.0; };
+const fmtGrade = (g) => g == null ? "" : (Math.round(g * 100) % 10 === 0 ? g.toFixed(1) : g.toFixed(2));
+const NO_GWA = /^(CWTS|NSTP|ROTC|LTS)\b/;          // NSTP is not counted in the GWA
+function gradesOf(cid) {
+  const by = {};
+  grades.filter((g) => g.class_id === cid).forEach((g) => (by[g.term] = g));
+  const xs = TERMS.map(([k]) => by[k]);
+  let fin = null;
+  if (xs.some((x) => x?.mark === "DRP")) fin = { label: "DRP", remark: "Dropped", cls: "none" };
+  else if (xs.some((x) => x?.mark === "INC")) fin = { label: "INC", remark: "Incomplete", cls: "warn" };
+  else if (xs.every((x) => x && x.score != null)) { const g = pctGrade(xs.reduce((t, x) => t + Number(x.score), 0) / 3); fin = { g, label: fmtGrade(g), remark: g <= 3 ? "Passed" : "Failed", cls: g <= 3 ? "good" : "bad" }; }
+  return { by, fin };
+}
 function viewCourses() {
   if (!approved()) return locked("Courses and Grades");
   const cls = portal?.classes || [];
   const units = cls.reduce((t, c) => t + (DATA.courses[c.course]?.credits || 0), 0);
+  const rows = cls.map((c) => ({ c, ...gradesOf(c.id) }));
+  const counted = rows.filter((r) => r.fin?.g != null && !NO_GWA.test(r.c.course));
+  const cu = counted.reduce((t, r) => t + (DATA.courses[r.c.course]?.credits || 0), 0);
+  const gwa = cu ? counted.reduce((t, r) => t + r.fin.g * (DATA.courses[r.c.course]?.credits || 0), 0) / cu : null;
+  const cellOf = (x) => !x ? "" : x.mark ? `<b>${esc(x.mark)}</b>` : `<b>${fmtGrade(Number(x.grade ?? pctGrade(x.score)))}</b>`;
+  const anyGrade = grades.length > 0;
   return `${head("Courses and Grades", `${esc(term())} · Grades use the 1.0 to 5.0 scale, where 3.0 passes`)}
     <div class="facts"><div class="fact"><span>Courses</span><b>${cls.length}</b></div><div class="fact"><span>Units enrolled</span><b>${units}</b></div>
-      <div class="fact"><span>Semester GWA</span><b class="muted">None yet</b></div><div class="fact"><span>Cumulative GWA</span><b class="muted">None yet</b></div></div>
-    <div class="card"><div class="scroll"><table><thead><tr><th>Course</th><th class="num">Units</th><th>Instructor</th><th class="num">Prelim</th><th class="num">Midterm</th><th class="num">Finals</th><th class="num">Final grade</th><th>Remarks</th></tr></thead>
-      <tbody>${cls.map((c) => `<tr><td><b>${esc(c.course)}</b><span class="sub">${esc(DATA.courses[c.course]?.title || "")}</span></td><td class="num">${DATA.courses[c.course]?.credits ?? ""}</td>
-        <td>${c.teacher ? esc(c.teacher) : `<span class="muted">To be announced</span>`}</td><td class="num"></td><td class="num"></td><td class="num"></td><td class="num"></td><td><span class="chip none">No grade yet</span></td></tr>`).join("")}</tbody>
+      <div class="fact"><span>Semester GWA</span>${gwa != null ? `<b>${gwa.toFixed(2)}</b>` : `<b class="muted">None yet</b>`}</div><div class="fact"><span>Cumulative GWA</span>${gwa != null ? `<b>${gwa.toFixed(2)}</b>` : `<b class="muted">None yet</b>`}</div></div>
+    <div class="card"><div class="scroll"><table class="gradetbl"><thead><tr><th>Course</th><th class="num">Units</th><th>Instructor</th><th class="num">Prelim</th><th class="num">Midterm</th><th class="num">Finals</th><th class="num">Final grade</th><th>Remarks</th></tr></thead>
+      <tbody>${rows.map(({ c, by, fin }) => `<tr><td><b>${esc(c.course)}</b><span class="sub">${esc(DATA.courses[c.course]?.title || "")}</span></td><td class="num">${DATA.courses[c.course]?.credits ?? ""}</td>
+        <td>${c.teacher ? esc(c.teacher) : `<span class="muted">To be announced</span>`}</td>${TERMS.map(([k]) => `<td class="num">${cellOf(by[k])}</td>`).join("")}
+        <td class="num">${fin ? `<b class="fg">${esc(fin.label)}</b>` : ""}</td><td>${fin ? `<span class="chip ${fin.cls}">${fin.remark}</span>` : Object.keys(by).length ? `<span class="chip info">In progress</span>` : `<span class="chip none">No grade yet</span>`}</td></tr>`).join("")}</tbody>
       <tfoot><tr><td>Total</td><td class="num">${units}</td><td colspan="6"></td></tr></tfoot></table></div>
-      <p class="muted small">Grades appear here once the Registrar publishes them.</p></div>`;
+      <p class="muted small">${anyGrade ? "Each grade appears once the Registrar publishes it. The final grade is the average of the Prelim, Midterm and Finals. The GWA counts every course with a final grade except NSTP." : "Grades appear here once the Registrar publishes them."}</p></div>`;
 }
 
 // ---------- Study Load (Certificate of Registration) ----------
@@ -1029,6 +1054,8 @@ async function loadMe() {
     if (x.error) throw x.error;
     portal = r.data || { classes: [] };
     exams = x.data?.exams || []; visitInfo = { visit: x.data?.visit || null, window: x.data?.window || null, days: x.data?.days || [] };
+    const g = await sb.rpc("my_grades");
+    grades = g.error ? [] : g.data || [];          // a database older than version 10 has no grades yet
   }
 }
 async function enter() {

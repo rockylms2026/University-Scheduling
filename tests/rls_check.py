@@ -446,6 +446,69 @@ expect("the instructor removes the signature", True, f"select unsign_exam('{klas
 psql(f"insert into exam_signatures (period, class_id, user_id, signed_by) values ('prelim', '{klass}', '{UID(A)}', 'x')")
 expect("taking a payment back removes its signatures", True,
        f"select mark_paid('{UID(A)}', 'prelim', false); select count(*) from exam_signatures", T, contains="0")
+# Grades: the teacher enters them as a draft and submits, the head of the teacher department approves,
+# the Registrar publishes and unlocks. Students read only their own published grades.
+TP = "teacher.psy@u.edu"
+roster = one(f"select string_agg(e.user_id::text, ' ') from enrollments e join students s on s.user_id = e.user_id where e.class_id = '{klass}' and s.status = 'approved'").split()
+rows = lambda v: "'[" + ",".join('{"user_id":"%s","value":"%s"}' % (u, v) for u in roster) + "]'::jsonb"
+expect("the percentage table: 97 is 1.0, 87 is 2.0, 75 is 3.0, 74 is 5.0", True,
+       "select pct_grade(97) || ' ' || pct_grade(87) || ' ' || pct_grade(74.5) || ' ' || pct_grade(74.4)", contains="1.00 2.00 3.00 5.00")
+expect("a student cannot enter grades", False, f"select save_grades('{klass}', 'prelim', {rows('99')})", A)
+expect("another teacher cannot enter grades", False, f"select save_grades('{klass}', 'prelim', {rows('99')})", "chair.eco@u.edu")
+expect("a chair cannot enter grades", False, f"select save_grades('{klass}', 'prelim', {rows('99')})", "chair.psy@u.edu")
+expect("a grade above 100 is refused", False, f"select save_grades('{klass}', 'prelim', {rows('101')})", TP, contains="0 to 100")
+expect("a word other than INC or DRP is refused", False, f"select save_grades('{klass}', 'prelim', {rows('A+')})", TP, contains="0 to 100")
+expect("a student of another class cannot be graded", False,
+       f"select save_grades('{klass}', 'prelim', '[{{\"user_id\":\"{UID(C)}\",\"value\":\"80\"}}]'::jsonb)", TP, contains="not enrolled")
+expect("the teacher saves a draft", True, f"select save_grades('{klass}', 'prelim', {rows('86.5')})", TP, contains=str(len(roster)))
+expect("saving the same grades again changes nothing", True, f"select save_grades('{klass}', 'prelim', {rows('86.5')})", TP, contains="0")
+expect("every change goes to the history", True, f"select count(*) from grade_log where class_id = '{klass}' and action = 'edit'", ADMIN, contains=str(len(roster)))
+expect("the student cannot read a draft grade", True, f"select count(*) from grades", A, contains="0")
+expect("the chair cannot read a draft grade", True, f"select count(*) from grades", "chair.psy@u.edu", contains="0")
+expect("the teacher reads their draft", True, f"select count(*) from grades where class_id = '{klass}'", TP, contains=str(len(roster)))
+psql(f"delete from grades where class_id = '{klass}' and user_id = '{UID(A)}'")
+expect("a sheet with a blank grade cannot be submitted", False, f"select submit_grades('{klass}', 'prelim')", TP, contains="still blank")
+expect("the teacher types INC for a student", True,
+       f"select save_grades('{klass}', 'prelim', '[{{\"user_id\":\"{UID(A)}\",\"value\":\"inc\"}}]'::jsonb); select mark from grades where user_id = '{UID(A)}'", TP, contains="INC")
+expect("another teacher cannot submit", False, f"select submit_grades('{klass}', 'prelim')", "chair.eco@u.edu")
+expect("the teacher submits the Prelim", True, f"select submit_grades('{klass}', 'prelim'); select sheet_status('{klass}', 'prelim')", TP, contains="submitted")
+expect("a submitted sheet cannot be edited", False, f"select save_grades('{klass}', 'prelim', {rows('90')})", TP, contains="already submitted")
+expect("the teacher still reads the submitted grades", True, f"select count(*) from grades where class_id = '{klass}'", TP, contains=str(len(roster)))
+expect("the chair of the teacher department reads submitted grades", True, f"select count(*) from grades where class_id = '{klass}'", "chair.psy@u.edu", contains=str(len(roster)))
+expect("another chair reads none", True, "select count(*) from grades", "chair.eco@u.edu", contains="0")
+expect("the student still cannot read them", True, "select count(*) from grades", A, contains="0")
+expect("the Registrar cannot publish before the chair approves", False, f"select publish_grades('{klass}', 'prelim')", ADMIN, contains="not approved")
+expect("another chair cannot approve", False, f"select review_grades('{klass}', 'prelim', true, null)", "chair.eco@u.edu")
+expect("the teacher cannot approve", False, f"select review_grades('{klass}', 'prelim', true, null)", TP)
+expect("sending back needs a note", False, f"select review_grades('{klass}', 'prelim', false, '')", "chair.psy@u.edu", contains="Write why")
+expect("the chair sends the sheet back with a note", True,
+       f"select review_grades('{klass}', 'prelim', false, 'Check the INC'); select status || ' ' || note from grade_sheets where class_id = '{klass}'", "chair.psy@u.edu", contains="draft Check the INC")
+expect("the teacher can edit again after it is sent back", True, f"select save_grades('{klass}', 'prelim', '[{{\"user_id\":\"{UID(A)}\",\"value\":\"88\"}}]'::jsonb)", TP, contains="1")
+expect("the teacher submits again", True, f"select submit_grades('{klass}', 'prelim')", TP)
+expect("the chair approves", True, f"select review_grades('{klass}', 'prelim', true, null); select status from grade_sheets where class_id = '{klass}'", "chair.psy@u.edu", contains="approved")
+expect("the chair cannot publish", False, f"select publish_grades('{klass}', 'prelim')", "chair.psy@u.edu")
+expect("the student cannot read approved grades yet", True, "select jsonb_array_length(my_grades())", A, contains="0")
+expect("the Registrar publishes", True, f"select publish_grades(null, null)", ADMIN, contains="1")
+expect("the student reads their own published grade", True,
+       "select (my_grades() -> 0 ->> 'score') || ' ' || (my_grades() -> 0 ->> 'grade') || ' ' || (select count(*) from grades)", A, contains="88.00 1.75 1")
+expect("a classmate reads only their own grade", True, "select jsonb_array_length(my_grades()) || ' ' || (select count(*) from grades where user_id <> auth.uid())", B, contains="1 0")
+expect("a student of another class reads none", True, "select jsonb_array_length(my_grades()) || ' ' || (select count(*) from grades)", C, contains="0 0")
+expect("the teacher sees the class sheet with the history", True,
+       f"select jsonb_array_length(grade_sheet('{klass}') -> 'students') || ' ' || (grade_sheet('{klass}') -> 'sheets' -> 'prelim' ->> 'status') || ' ' || ((grade_sheet('{klass}') -> 'log') @> '[{{\"action\":\"publish\"}}]')",
+       TP, contains=f"{len(roster)} published true")
+expect("another chair cannot open the class sheet", True, f"select coalesce(grade_sheet('{klass}')::text, 'none')", "chair.eco@u.edu", contains="none")
+expect("a student cannot open the class sheet", True, f"select coalesce(grade_sheet('{klass}')::text, 'none')", A, contains="none")
+expect("the chair sees the class in the grade queue", True, f"select grade_queue() @> '[{{\"class_id\":\"{klass}\"}}]'", "chair.psy@u.edu", contains="t")
+expect("another chair does not", True, f"select grade_queue() @> '[{{\"class_id\":\"{klass}\"}}]'", "chair.eco@u.edu", contains="f")
+expect("nobody writes grades directly", False, f"insert into grades (class_id, term, user_id, score) values ('{klass}', 'midterm', '{UID(A)}', 99)", TP)
+expect("nobody changes a sheet directly", False, "update grade_sheets set status = 'draft'", "chair.psy@u.edu")
+expect("the chair cannot unlock", False, f"select unlock_grades('{klass}', 'prelim', 'Typo')", "chair.psy@u.edu")
+expect("the teacher cannot unlock", False, f"select unlock_grades('{klass}', 'prelim', 'Typo')", TP)
+expect("unlocking needs a reason", False, f"select unlock_grades('{klass}', 'prelim', ' ')", ADMIN, contains="Write why")
+expect("only the Registrar unlocks", True, f"select unlock_grades('{klass}', 'prelim', 'Wrong grade for Cruz'); select sheet_status('{klass}', 'prelim')", ADMIN, contains="draft")
+expect("an unlocked grade is hidden from the student again", True, "select jsonb_array_length(my_grades())", A, contains="0")
+expect("the history keeps every step", True,
+       f"select string_agg(action, ',' order by id) from grade_log where class_id = '{klass}' and action <> 'edit'", ADMIN, contains="submit,return,submit,approve,publish,unlock")
 # Change of program: the Registrar makes the student inactive.
 expect("a chair cannot make a student inactive", False, f"select deactivate_student('{UID(A)}')", "chair.psy@u.edu")
 expect("the Registrar makes a student inactive after a change of program", True,
@@ -454,7 +517,7 @@ expect("the Registrar makes a student inactive after a change of program", True,
 expect("the record of an inactive student stays", True, f"select student_no from students where user_id = '{UID(A)}'", ADMIN, contains="2026-00001")
 expect("an inactive student cannot register again", False, reg("ABC", 2), A, contains="already registered")
 expect("an inactive student reads no classes", True, "select count(*) from classes", A, contains="0")
-expect("the setup version is recorded", True, "select schema_version >= 9 from settings", contains="t")
+expect("the setup version is recorded", True, "select schema_version >= 10 from settings", contains="t")
 
 print(f"\n{len(failures)} failed" if failures else "\nAll access rules behave as intended.")
 sys.exit(1 if failures else 0)
