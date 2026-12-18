@@ -198,6 +198,20 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .ptable td.mono { white-space: nowrap; }
 .signed { color: var(--good); font-weight: 500; }
 .pfoot { font-size: .82rem; color: var(--muted); }
+.docwrap { max-width: 860px; margin: 0 auto; padding: 24px 16px 40px; display: grid; gap: 14px; }
+.docbar { justify-content: flex-end; }
+.pdoc { max-width: none; }
+.stamp { display: grid; gap: 2px; border: 2px solid; border-radius: 10px; padding: 10px 14px; }
+.stamp b { text-transform: uppercase; letter-spacing: .14em; font-size: 1.05rem; }
+.stamp.good { border-color: var(--good); color: var(--good); background: var(--good-soft); }
+.stamp.bad { border-color: var(--bad); color: var(--bad); background: var(--bad-soft); }
+.stamp span { font-size: .88rem; }
+.dtable { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.dtable th { text-align: left; font-size: .74rem; font-weight: 500; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); border-bottom: 1px solid var(--line); padding: 8px 6px; }
+.dtable td { border-bottom: 1px solid var(--line2); padding: 8px 6px; vertical-align: top; }
+.dtable td.mono { white-space: nowrap; }
+.dtable .num { text-align: right; }
+.dtable tfoot td { font-weight: 600; border-bottom: 0; }
 .hc .hh { display: grid; grid-template-columns: 40px 1fr; gap: 12px; align-items: start; }
 .hc .hh svg { color: var(--accent); margin-top: 2px; }
 .hc .hh p { color: var(--muted); font-size: .9rem; }
@@ -364,6 +378,8 @@ i.major { background: #1f3f74; } i.ge { background: #8a93a1; }
   .shell { display: block; padding: 0; }
   .main { padding: 0; }
   .cor, .permit { border: 0; padding: 0; }
+  .docwrap { padding: 0; max-width: none; }
+  .stamp { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .cor .who { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wide-only { display: table-cell !important; }
 }
@@ -905,8 +921,39 @@ function viewAccount() {
 }
 // ---------- E-Permit ----------
 // One permit for each exam, with every subject. Each instructor signs their own subject in the staff app.
-// The QR code opens the permit check on the staff page; the moving clock shows it is the live page, not a picture.
-function permitUrl(code) { return new URL("../", location.href).href.replace(/[#?].*$/, "") + "#permit=" + encodeURIComponent(code); }
+// The QR code opens the permit document, a clearance with the student's courses that anyone can view and save as a PDF.
+function permitUrl(code) { return location.href.replace(/[#?].*$/, "") + "#permit=" + encodeURIComponent(code); }
+const permitCode = () => { const m = /^#permit=([^&]+)/.exec(location.hash || ""); return m ? decodeURIComponent(m[1]) : null; };
+async function showPermitDoc(code) {
+  document.title = "Examination Permit";
+  const shell = (inner) => { $("root").innerHTML = `<div class="docwrap">${inner}</div>`; window.scrollTo(0, 0); };
+  shell(`<p class="muted" style="text-align:center">Opening the permit...</p>`);
+  let d = null, err = null;
+  try { const r = await sb.rpc("permit_document", { p_code: code }); d = r.data; err = r.error; } catch (e) { err = e; }
+  if (err) return shell(`<div class="card"><h1>The permit cannot be opened</h1><p>${esc(isMissing(err) ? NOT_READY : friendly(err))}</p></div>`);
+  if (!d) return shell(`<div class="card"><h1>No permit found</h1><p>No examination permit matches <span class="mono">${esc(code)}</span>. Please check the code with the ${esc(TREASURER)}.</p></div>`);
+  const ok = d.valid, units = d.courses.reduce((t, c) => t + (DATA.courses[c]?.credits || 0), 0);
+  const checked = new Date().toLocaleString("en-US", { month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+  document.title = `Examination Permit ${d.permit_no}`;
+  shell(`<div class="row noprint docbar"><button type="button" class="btn primary" data-act="print">${icon("print", 18)} Save as PDF or print</button></div>
+    <article class="permit pdoc">
+      <div class="ptop">${SEAL ? `<img src="${SEAL}" alt="" width="56" height="56">` : ""}<div><b>${esc(UNIVERSITY)}</b><span>${esc(TREASURER)}</span></div></div>
+      <div class="ptitle"><h2>Examination Permit</h2><p>${esc(PERIOD_NAME[d.period] || d.period)} Examination · ${esc(term())}${d.exam_start ? ` · ${esc(examDates(d))}` : ""}</p></div>
+      <div class="pmid">
+        <dl class="pwho"><div><dt>Name</dt><dd><b>${esc(d.name)}</b></dd></div>
+          <div><dt>Student no.</dt><dd class="mono">${esc(d.student_no)}</dd></div>
+          <div><dt>Program</dt><dd>${esc(DATA.programs[d.program]?.name || d.program)}</dd></div>
+          <div><dt>Year and section</dt><dd>${ORD[d.year_level] || ""} Year · ${esc(d.section)}</dd></div>
+          <div><dt>Permit no.</dt><dd class="mono"><b>${esc(d.permit_no)}</b></dd></div></dl>
+        <div class="pqr">${qrSvg(permitUrl(d.permit_no))}<span>${esc(d.permit_no)}</span></div>
+      </div>
+      <div class="stamp ${ok ? "good" : "bad"}"><b>${ok ? "Cleared" : "Not valid"}</b><span>${ok ? `Account settled for the ${esc(PERIOD_NAME[d.period])} examination on ${esc(fmtDate(d.paid_at))}.` : "This student is no longer enrolled. Please check with the Office of the Registrar."}</span></div>
+      <table class="dtable"><thead><tr><th>Code</th><th>Descriptive title</th><th class="num">Units</th></tr></thead><tbody>
+        ${d.courses.map((c) => `<tr><td class="mono">${esc(c)}</td><td>${esc(DATA.courses[c]?.title || "")}</td><td class="num">${DATA.courses[c]?.credits ?? ""}</td></tr>`).join("")}
+        </tbody><tfoot><tr><td colspan="2">${d.courses.length} subject${d.courses.length === 1 ? "" : "s"}</td><td class="num">${units}</td></tr></tfoot></table>
+      <p class="pfoot">This permit allows the student named above to take the ${esc(PERIOD_NAME[d.period])} examination in the subjects listed. It is valid only for this student. Checked ${esc(checked)}.</p>
+    </article>`);
+}
 function qrSvg(text) {
   if (typeof qrcode !== "function") return "";
   const q = qrcode(0, "M"); q.addData(text); q.make();
@@ -936,7 +983,7 @@ function viewPermit() {
           <div><dt>Program</dt><dd>${esc(DATA.programs[s.program]?.name || s.program)}</dd></div>
           <div><dt>Year and section</dt><dd>${ORD[s.year_level]} Year · ${esc(s.section)}</dd></div>
           <div><dt>Permit no.</dt><dd class="mono"><b>${esc(e.permit_no)}</b></dd></div></dl>
-        <div class="pqr">${qrSvg(permitUrl(e.permit_no))}<span>Scan to check</span></div>
+        <div class="pqr">${qrSvg(permitUrl(e.permit_no))}<span>Scan to view</span></div>
       </div>
       <div class="live noprint"><i></i><b>Valid</b><span>Cleared ${esc(fmtDate(e.paid_at))}</span><span class="grow"></span><span id="liveClock" class="mono">${esc(liveTime())}</span></div>
       <div class="scroll"><table class="ptable"><thead><tr><th>Code</th><th>Descriptive title</th><th>Instructor</th><th>Signature</th></tr></thead><tbody>
@@ -1053,7 +1100,7 @@ document.addEventListener("keydown", (ev) => {
 document.addEventListener("change", (ev) => {
   if (ev.target.id === "program") $("year").innerHTML = yearOptions(ev.target.value, $("year").value);
 });
-window.addEventListener("hashchange", () => { if (session) render(); });
+window.addEventListener("hashchange", () => { if (permitCode() && sb) showPermitDoc(permitCode()); else if (session) render(); });
 document.addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const form = ev.target, btn = form.querySelector("button[type=submit]");
@@ -1135,6 +1182,7 @@ async function start() {
     else if (isNetDown(inf.error)) flash = { kind: "bad", text: NET_DOWN };
   } catch (e) { flash = { kind: "bad", text: NET_DOWN }; }
   if (/type=recovery/.test(location.hash)) return showReset();
+  if (permitCode()) return showPermitDoc(permitCode());
   const { data } = await sb.auth.getSession();
   session = data.session;
   if (!session) return showSignIn();

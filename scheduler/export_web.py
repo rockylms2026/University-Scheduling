@@ -32,7 +32,7 @@ QRCODE_JS = Path(__file__).resolve().parent / "vendor" / "qrcode.js"
 #   2  programs removed, one section per year level: the schedule starts over once (schema.sql)
 #   3  students and enrollments (the student portal: sign-up, approval by the chair and the Registrar)
 #   4  an account for every faculty member (faculty_logins.sql makes their logins)
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 
 def q(v) -> str:

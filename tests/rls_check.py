@@ -435,6 +435,12 @@ expect("an instructor checks a permit by its number", True,
        f"select (verify_permit('{permit.lower()}') ->> 'student_no') || ' ' || (select count(*) from jsonb_array_elements(verify_permit('{permit}') -> 'classes') c where (c ->> 'mine')::boolean)",
        "teacher.psy@u.edu", contains="2026-00001 1")
 expect("a made-up permit number finds nothing", True, "select coalesce(verify_permit('PR-00000000')::text, 'none')", "teacher.psy@u.edu", contains="none")
+expect("anyone with the QR code opens the permit document", True,
+       f"select (permit_document('{permit.lower()}') ->> 'student_no') || ' ' || jsonb_array_length(permit_document('{permit}') -> 'courses') || ' ' || (permit_document('{permit}') ->> 'valid')",
+       "anon", contains="2026-00001 8 true")
+expect("the permit document holds no contact details", True,
+       f"select (permit_document('{permit}') ? 'email') or (permit_document('{permit}') ? 'mobile') or (permit_document('{permit}') ? 'address')", "anon", contains="f")
+expect("a made-up code opens no permit document", True, "select coalesce(permit_document('PR-00000000')::text, 'none') || coalesce(permit_document('')::text, 'none')", "anon", contains="nonenone")
 expect("another instructor cannot remove the signature", False, f"select unsign_exam('{klass}', 'prelim', '{UID(A)}')", "chair.eco@u.edu")
 expect("the instructor removes the signature", True, f"select unsign_exam('{klass}', 'prelim', '{UID(A)}'); select count(*) from exam_signatures", "teacher.psy@u.edu", contains="0")
 psql(f"insert into exam_signatures (period, class_id, user_id, signed_by) values ('prelim', '{klass}', '{UID(A)}', 'x')")
@@ -448,7 +454,7 @@ expect("the Registrar makes a student inactive after a change of program", True,
 expect("the record of an inactive student stays", True, f"select student_no from students where user_id = '{UID(A)}'", ADMIN, contains="2026-00001")
 expect("an inactive student cannot register again", False, reg("ABC", 2), A, contains="already registered")
 expect("an inactive student reads no classes", True, "select count(*) from classes", A, contains="0")
-expect("the setup version is recorded", True, "select schema_version >= 8 from settings", contains="t")
+expect("the setup version is recorded", True, "select schema_version >= 9 from settings", contains="t")
 
 print(f"\n{len(failures)} failed" if failures else "\nAll access rules behave as intended.")
 sys.exit(1 if failures else 0)

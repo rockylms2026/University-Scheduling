@@ -975,6 +975,21 @@ language sql stable security definer set search_path = public as $$
   where public.has_role() and p.permit_no = upper(trim(p_code))
 $$;
 
+-- The permit document that the QR code opens: a clearance with the student and their courses.
+-- Anyone with the permit number can open it, without signing in, so it holds no contact details.
+create or replace function public.permit_document(p_code text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('permit_no', p.permit_no, 'period', p.period, 'paid_at', p.paid_at,
+    'exam_start', ep.exam_start, 'exam_end', ep.exam_end, 'valid', s.status = 'approved',
+    'name', s.last_name || ', ' || s.first_name || coalesce(' ' || nullif(s.middle_name, ''), ''), 'student_no', s.student_no,
+    'program', s.program, 'year_level', s.year_level, 'section', s.section,
+    'courses', coalesce((select jsonb_agg(c.course order by c.course)
+      from public.enrollments e join public.classes c on c.id = e.class_id where e.user_id = s.user_id), '[]'::jsonb))
+  from public.exam_payments p join public.students s on s.user_id = p.user_id
+  left join public.exam_periods ep on ep.period = p.period
+  where length(trim(coalesce(p_code, ''))) >= 11 and p.permit_no = upper(trim(p_code))
+$$;
+
 -- What the Student Portal shows about the exams: the dates, the payment and permit of each exam, the visit,
 -- and the open visit days from tomorrow on with the seats left.
 drop function if exists public.my_exams();
@@ -1127,6 +1142,7 @@ grant execute on function public.my_staff(), public.is_admin(), public.has_role(
   public.ph_today(), public.is_treasurer(), public.can_mark_paid(), public.visit_open(date), public.set_exam_dates(text, date, date),
   public.set_visit_window(date, date, date[]), public.book_visit(date, text), public.cancel_visit(), public.mark_paid(uuid, text, boolean),
   public.my_exams(), public.sign_exam(text, text, uuid[]), public.unsign_exam(text, text, uuid), public.verify_permit(text) to authenticated;
+grant execute on function public.permit_document(text) to anon, authenticated;
 revoke all on all tables in schema public from anon;
 -- The sign-up form asks which sections are full before the student has a login.
 grant usage on schema public to anon;

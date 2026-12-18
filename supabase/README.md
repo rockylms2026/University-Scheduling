@@ -89,6 +89,8 @@ For a demo student, sign up on the Student Portal for AB Psychology. Then approv
 
 **December 2026 (version 8).** One visit for both exams. The Registrar sets the exam dates and one window of visit days on **Exam Payments**, which can open months before the semester. Every Monday to Saturday in the window opens with 25 morning and 25 afternoon seats, and the Registrar clicks off holidays. Each student books one visit, and the Treasurer marks them paid for the Prelim, the Midterm, or both. Visits booked under version 6 or 7 are cleared, so students book again.
 
+**December 2026 (version 9).** The QR code on the e-permit now opens a permit document on the Student Portal, like a clearance: the student, the exam, a Cleared stamp and their courses with units. Anyone who scans it can view it and save it as a PDF without signing in. It shows no email, phone or address.
+
 When the data files change, run `python -m scheduler web`, then run the new `supabase/seed.sql` in the SQL Editor and redeploy (Vercel redeploys on every push).
 
 ## Checking the rules
