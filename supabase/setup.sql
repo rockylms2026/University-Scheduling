@@ -207,54 +207,54 @@ alter table public.settings add column if not exists school_year int not null de
 
 -- ---------- helpers ----------
 create or replace function public.my_staff() returns public.staff
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select * from public.staff where email = lower(coalesce(auth.jwt() ->> 'email', ''))
 $$;
 
 create or replace function public.is_admin() returns boolean
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select coalesce((public.my_staff()).role in ('registrar', 'dean'), false)
 $$;
 
 create or replace function public.has_role() returns boolean
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select (public.my_staff()).email is not null
 $$;
 
 -- Someone who takes part in scheduling: any role but teacher and treasurer.
 create or replace function public.is_scheduler() returns boolean
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select coalesce((public.my_staff()).role not in ('teacher', 'treasurer'), false)
 $$;
 
 -- The faculty record of the signed-in person, if their login is linked to one.
 create or replace function public.my_faculty_key() returns text
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select (public.my_staff()).faculty_key
 $$;
 
 create or replace function public.class_teacher(cid text) returns text
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select case when tc.class_id is not null then tc.teacher else c.plan_teacher end
   from public.classes c left join public.teacher_changes tc on tc.class_id = c.id
   where c.id = cid
 $$;
 
 create or replace function public.class_schedule(cid text) returns text
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select coalesce(string_agg(part || ':' || pattern, ' ' order by part), '') from public.bookings where class_id = cid
 $$;
 
 -- May department d teach GE course code?
 create or replace function public.may_teach(code text, d text) returns boolean
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select exists (select 1 from public.ge_teachers g where g.course = code and g.department = d and g.allowed)
 $$;
 
 -- What kind of class: major, gedept (a GE Department course), own (a GE course the department of the
 -- section may teach), or borrowed (a GE course the section must ask another department for).
 create or replace function public.class_kind(cid text) returns text
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select case when not c.is_ge then 'major'
               when c.house_dept = 'Religious Education' then 'reldept'
               when (c.house_dept is null or c.house_dept = 'General Education') and not public.may_teach(c.course, c.department) then 'gedept'
@@ -265,7 +265,7 @@ $$;
 
 -- How many GE classes of the sections of department d, that d may teach, are not booked yet?
 create or replace function public.own_ge_left(d text) returns int
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select count(*)::int from public.classes c
   where c.department = d and c.is_ge and c.house_dept is distinct from 'Religious Education'
     and public.may_teach(c.course, d)
@@ -274,17 +274,17 @@ $$;
 
 -- The department asked to teach a class, and its college.
 create or replace function public.request_dept(cid text) returns text
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select department from public.ge_requests where class_id = cid
 $$;
 create or replace function public.request_college(cid text) returns text
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select college from public.ge_requests where class_id = cid
 $$;
 
 -- May the signed-in person book the time and room of this class?
 create or replace function public.can_edit_class(cid text) returns boolean
-language plpgsql stable security definer set search_path = public as $$
+language plpgsql stable security definer set search_path = public set jit = off as $$
 declare
   me public.staff := public.my_staff();
   c  public.classes;
@@ -310,7 +310,7 @@ end $$;
 -- May the signed-in person book (or release) this borrowed GE class for its section? The section
 -- department must have booked every GE class it teaches for its own sections first.
 create or replace function public.can_request(cid text) returns boolean
-language plpgsql stable security definer set search_path = public as $$
+language plpgsql stable security definer set search_path = public set jit = off as $$
 declare
   me public.staff := public.my_staff();
   c  public.classes;
@@ -324,7 +324,7 @@ end $$;
 
 -- May the signed-in person answer the request for this class (approve, reject, pick the teacher)?
 create or replace function public.can_decide(cid text) returns boolean
-language plpgsql stable security definer set search_path = public as $$
+language plpgsql stable security definer set search_path = public set jit = off as $$
 declare
   me public.staff := public.my_staff();
   c  public.classes;
@@ -342,7 +342,7 @@ end $$;
 -- May the signed-in person give this class to teacher t (t null means no teacher yet)?
 -- A borrowed class gets its teacher from the asked department.
 create or replace function public.can_assign(cid text, t text) returns boolean
-language plpgsql stable security definer set search_path = public as $$
+language plpgsql stable security definer set search_path = public set jit = off as $$
 declare
   me public.staff := public.my_staff();
   c  public.classes;
@@ -365,7 +365,7 @@ end $$;
 
 -- Does this class wait for an answer? Only borrowed GE classes do.
 create or replace function public.needs_approval(cid text) returns boolean
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select coalesce(public.class_kind(cid) = 'borrowed', false)
 $$;
 
@@ -375,7 +375,7 @@ $$;
 drop function if exists public.request_ge(text, text);
 drop function if exists public.request_ge(text, text, text);
 create or replace function public.book_borrowed(cid text, meeting text, slot text, place text, d text, t text) returns text
-language plpgsql volatile security definer set search_path = public as $$
+language plpgsql volatile security definer set search_path = public set jit = off as $$
 declare
   c  public.classes;
   dc text;
@@ -407,7 +407,7 @@ end $$;
 
 -- Release a borrowed GE class: its booking, request, answer, and instructor.
 create or replace function public.unbook_borrowed(cid text) returns text
-language plpgsql volatile security definer set search_path = public as $$
+language plpgsql volatile security definer set search_path = public set jit = off as $$
 begin
   if not public.can_request(cid) then raise exception 'This class is not yours to release'; end if;
   delete from public.bookings where class_id = cid;
@@ -427,7 +427,7 @@ create table if not exists public.instructor_requests (
   requested_at timestamptz not null default now()
 );
 create or replace function public.ask_instructor(cid text, d text, note text default null) returns text
-language plpgsql volatile security definer set search_path = public as $$
+language plpgsql volatile security definer set search_path = public set jit = off as $$
 declare
   c  public.classes;
   dc text;
@@ -444,7 +444,7 @@ begin
 end $$;
 -- Close an instructor request: the asking section, the asked department, or the Registrar.
 create or replace function public.close_instructor_request(cid text) returns text
-language plpgsql volatile security definer set search_path = public as $$
+language plpgsql volatile security definer set search_path = public set jit = off as $$
 declare
   me public.staff := public.my_staff();
   r  public.instructor_requests;
@@ -462,7 +462,7 @@ end $$;
 -- Answer a request: approve (naming the teacher), reject (with a reason), or reopen (ask again).
 create or replace function public.decide_ge(cid text, decision text, note text default null, teacher text default null)
 returns text
-language plpgsql volatile security definer set search_path = public as $$
+language plpgsql volatile security definer set search_path = public set jit = off as $$
 declare
   me public.staff := public.my_staff();
   c  public.classes;
@@ -524,7 +524,7 @@ end $$;
 -- it teaches, with no time or no teacher. Borrowed GE classes are booked after the lending departments
 -- submit, so they do not count, and neither do GE Department courses.
 create or replace function public.dept_missing(d text) returns int
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select count(*)::int from public.classes c
   where c.department = d and public.class_kind(c.id) in ('major', 'own')
     and (not exists (select 1 from public.bookings b where b.class_id = c.id) or public.class_teacher(c.id) is null)
@@ -533,7 +533,7 @@ $$;
 -- Submit the schedule of department d. Every class must be complete first.
 create or replace function public.submit_schedule(d text, reason text default null, missing_list jsonb default '[]')
 returns text
-language plpgsql volatile security definer set search_path = public as $$
+language plpgsql volatile security definer set search_path = public set jit = off as $$
 declare
   me public.staff := public.my_staff();
   dc text;
@@ -560,7 +560,7 @@ end $$;
 
 -- Publish the schedule (registrar and dean only).
 create or replace function public.publish_schedule() returns timestamptz
-language plpgsql volatile security definer set search_path = public as $$
+language plpgsql volatile security definer set search_path = public set jit = off as $$
 declare stamp timestamptz := now();
 begin
   if not public.is_admin() then raise exception 'Only the Dean or the Registrar can publish'; end if;
@@ -570,7 +570,7 @@ end $$;
 
 -- Keep updated_by / updated_at honest.
 create or replace function public.stamp_row() returns trigger
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public set jit = off as $$
 begin
   new.updated_at := now();
   if tg_table_name in ('bookings', 'teacher_changes') then new.updated_by := lower(auth.jwt() ->> 'email'); end if;
@@ -584,14 +584,14 @@ create trigger stamp_teacher_changes before insert or update on public.teacher_c
 -- ---------- students: helpers and the only ways to write ----------
 -- The student record of the signed-in login, if any.
 create or replace function public.my_student() returns public.students
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select * from public.students where user_id = auth.uid()
 $$;
 
 -- Offices that see students: the Registrar and the Dean all, an associate dean those of their college,
 -- a chair those of their department.
 create or replace function public.office_sees(col text, dep text) returns boolean
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select coalesce(case (public.my_staff()).role
     when 'registrar' then true when 'dean' then true
     when 'associate_dean' then (public.my_staff()).college = col
@@ -600,30 +600,30 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 create or replace function public.office_sees_student(uid uuid) returns boolean
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select coalesce((select public.office_sees(s.college, s.department) from public.students s where s.user_id = uid), false)
 $$;
 
 -- The signed-in person teaches this class (their login is linked to the faculty record that has it).
 create or replace function public.teaches(cid text) returns boolean
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select public.my_faculty_key() is not null and public.class_teacher(cid) is not distinct from public.my_faculty_key()
 $$;
 
 create or replace function public.teaches_student(uid uuid) returns boolean
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select exists (select 1 from public.enrollments e where e.user_id = uid and public.teaches(e.class_id))
 $$;
 
 -- Approved students of a section. A section takes 50 at most.
 create or replace function public.section_taken(sec text) returns int
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select count(*)::int from public.students where section = sec and status = 'approved'
 $$;
 
 -- What the sign-up form needs before anyone signs in: the school year, the semester, and the full sections.
 create or replace function public.portal_info() returns jsonb
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select jsonb_build_object(
     'school_year', (select school_year from public.settings where id = 1),
     'semester', (select min(sem) from public.classes),
@@ -633,7 +633,7 @@ $$;
 
 -- How many students each class has. Anyone who schedules sees every class, and a teacher their own classes.
 create or replace function public.class_sizes() returns table (class_id text, students int)
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select e.class_id, count(*)::int from public.enrollments e
   where public.is_scheduler() or public.teaches(e.class_id)
   group by e.class_id
@@ -642,7 +642,7 @@ $$;
 -- Everything the Student Portal shows an approved student about this semester: their classes with the
 -- booked times and rooms, each instructor, whether the schedule is published, and their department chair.
 create or replace function public.my_portal() returns jsonb
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select jsonb_build_object(
     'published_at', (select published_at from public.settings where id = 1),
     'classes', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'course', c.course, 'section', c.section,
@@ -661,7 +661,7 @@ $$;
 -- A student registers, or corrects a registration that is waiting or was sent back.
 create or replace function public.register_student(p_last text, p_first text, p_middle text, p_sex text, p_birthdate date,
   p_mobile text, p_address text, p_program text, p_year int, p_student_no text default null) returns text
-language plpgsql volatile security definer set search_path = public as $$
+language plpgsql volatile security definer set search_path = public set jit = off as $$
 declare
   uid  uuid := auth.uid();
   em   text := lower(coalesce(auth.jwt() ->> 'email', ''));
@@ -714,7 +714,7 @@ end $$;
 -- in every class of their section.
 create or replace function public.review_student(uid uuid, decision text, note text default null, p_student_no text default null)
 returns text
-language plpgsql volatile security definer set search_path = public as $$
+language plpgsql volatile security definer set search_path = public set jit = off as $$
 declare
   me  public.staff := public.my_staff();
   s   public.students;
@@ -761,7 +761,7 @@ end $$;
 -- The Registrar changed the program of a student: the student becomes inactive and leaves the classes of
 -- this semester. The record stays.
 create or replace function public.deactivate_student(uid uuid, note text default null) returns text
-language plpgsql volatile security definer set search_path = public as $$
+language plpgsql volatile security definer set search_path = public set jit = off as $$
 begin
   if (public.my_staff()).role is distinct from 'registrar' then raise exception 'Only the Registrar can do this.'; end if;
   update public.students set status = 'inactive', note = nullif(btrim(coalesce(deactivate_student.note, '')), ''), updated_at = now()
@@ -856,20 +856,20 @@ create or replace function public.ph_today() returns date
 language sql stable as $$ select (now() at time zone 'Asia/Manila')::date $$;
 
 create or replace function public.is_treasurer() returns boolean
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select coalesce((public.my_staff()).role = 'treasurer', false)
 $$;
 
 -- The Treasurer and the Registrar see the visits and mark payments.
 create or replace function public.can_mark_paid() returns boolean
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select coalesce((public.my_staff()).role in ('treasurer', 'registrar'), false)
 $$;
 
 -- A day the office takes visits for an exam: inside the visit days of that exam, not a Sunday, not closed.
 drop function if exists public.visit_open(date);
 create or replace function public.visit_open(p_period text, d date) returns boolean
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select coalesce(d between e.visit_from and e.visit_until, false) and extract(isodow from d) <> 7
     and not exists (select 1 from public.visit_closed c where c.day = d)
   from public.exam_periods e where e.period = p_period
@@ -877,7 +877,7 @@ $$;
 
 -- The Registrar sets the first and the last day of the Prelim, the Midterm or the Finals.
 create or replace function public.set_exam_dates(p_period text, p_start date, p_end date) returns void
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public set jit = off as $$
 begin
   if not coalesce((public.my_staff()).role = 'registrar', false) then raise exception 'Only the Registrar sets exam dates.'; end if;
   if p_period not in ('prelim', 'midterm', 'finals') then raise exception 'Unknown exam.'; end if;
@@ -891,7 +891,7 @@ end $$;
 -- Visits booked on a day that is no longer open are cancelled.
 drop function if exists public.set_visit_window(date, date, date[]);
 create or replace function public.set_visit_window(p_period text, p_from date, p_until date, p_closed date[]) returns int
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public set jit = off as $$
 declare n int; e public.exam_periods;
 begin
   if not coalesce((public.my_staff()).role = 'registrar', false) then raise exception 'Only the Registrar opens visit days.'; end if;
@@ -916,7 +916,7 @@ end $$;
 -- The 25 seats of each morning and afternoon are shared by every exam.
 drop function if exists public.book_visit(date, text);
 create or replace function public.book_visit(p_period text, p_day date, p_half text) returns void
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public set jit = off as $$
 declare s public.students; old public.visits; taken int;
 begin
   select * into s from public.students where user_id = auth.uid();
@@ -941,7 +941,7 @@ end $$;
 
 drop function if exists public.cancel_visit();
 create or replace function public.cancel_visit(p_period text) returns void
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public set jit = off as $$
 declare old public.visits;
 begin
   select * into old from public.visits v where v.user_id = auth.uid() and v.period = p_period;
@@ -953,7 +953,7 @@ end $$;
 -- The Treasurer (or the Registrar) marks a student as paid for an exam, or takes it back.
 -- A visit booked for a later day for that exam is no longer needed, so it is cancelled.
 create or replace function public.mark_paid(p_uid uuid, p_period text, p_paid boolean) returns void
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public set jit = off as $$
 begin
   if not public.can_mark_paid() then raise exception 'Only the Treasurer or the Registrar marks payments.'; end if;
   if p_period not in ('prelim', 'midterm', 'finals') then raise exception 'Unknown exam.'; end if;
@@ -975,7 +975,7 @@ end $$;
 -- An exam paid for earlier keeps its own payment.
 -- Taking it back removes only the payments made in full, and their signatures.
 create or replace function public.mark_paid_full(p_uid uuid, p_paid boolean) returns int
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public set jit = off as $$
 declare n int;
 begin
   if not public.can_mark_paid() then raise exception 'Only the Treasurer or the Registrar marks payments.'; end if;
@@ -1001,7 +1001,7 @@ end $$;
 
 -- An instructor signs for the students of their class who took the exam. Only students with a permit can be signed.
 create or replace function public.sign_exam(p_class text, p_period text, p_users uuid[]) returns int
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public set jit = off as $$
 declare n int;
 begin
   if not public.teaches(p_class) then raise exception 'You can sign only for the classes you teach.'; end if;
@@ -1017,7 +1017,7 @@ begin
 end $$;
 
 create or replace function public.unsign_exam(p_class text, p_period text, p_user uuid) returns void
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public set jit = off as $$
 begin
   if not public.teaches(p_class) then raise exception 'You can change only the classes you teach.'; end if;
   delete from public.exam_signatures x where x.class_id = p_class and x.period = p_period and x.user_id = p_user;
@@ -1025,7 +1025,7 @@ end $$;
 
 -- What staff see when they scan the QR code of a permit: whose permit it is, and the signature of each subject.
 create or replace function public.verify_permit(p_code text) returns jsonb
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select jsonb_build_object('permit_no', p.permit_no, 'period', p.period, 'paid_at', p.paid_at, 'user_id', s.user_id,
     'name', s.last_name || ', ' || s.first_name || coalesce(' ' || nullif(s.middle_name, ''), ''), 'student_no', s.student_no,
     'program', s.program, 'year_level', s.year_level, 'section', s.section, 'status', s.status,
@@ -1042,7 +1042,7 @@ $$;
 -- The permit document that the QR code opens: a clearance with the student and their courses.
 -- Anyone with the permit number can open it, without signing in, so it holds no contact details.
 create or replace function public.permit_document(p_code text) returns jsonb
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select jsonb_build_object('permit_no', p.permit_no, 'period', p.period, 'paid_at', p.paid_at,
     'exam_start', ep.exam_start, 'exam_end', ep.exam_end, 'valid', s.status = 'approved',
     'name', s.last_name || ', ' || s.first_name || coalesce(' ' || nullif(s.middle_name, ''), ''), 'student_no', s.student_no,
@@ -1058,7 +1058,11 @@ $$;
 -- and the open visit days from tomorrow on with the seats left.
 drop function if exists public.my_exams();
 create or replace function public.my_exams() returns jsonb
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
+  -- Seats taken on each day still to come, counted once for every day in one pass.
+  with taken as (
+    select v.day, count(distinct v.user_id) filter (where v.half = 'am') as am, count(distinct v.user_id) filter (where v.half = 'pm') as pm
+    from public.visits v where v.day > public.ph_today() and v.user_id <> auth.uid() group by v.day)
   select jsonb_build_object(
     'paid_full', exists (select 1 from public.exam_payments p where p.user_id = s.user_id and p.full_payment),
     'exams', coalesce((select jsonb_agg(jsonb_build_object(
@@ -1068,10 +1072,9 @@ language sql stable security definer set search_path = public as $$
           from public.exam_signatures x where x.user_id = s.user_id and x.period = e.period), '[]'::jsonb),
         'visit', (select jsonb_build_object('day', v.day, 'half', v.half) from public.visits v where v.user_id = s.user_id and v.period = e.period),
         'window', case when e.visit_from is not null then jsonb_build_object('from', e.visit_from, 'until', e.visit_until) end,
-        'days', coalesce((select jsonb_agg(jsonb_build_object('day', d::date,
-            'am', 25 - (select count(distinct v.user_id) from public.visits v where v.day = d::date and v.half = 'am' and v.user_id <> s.user_id),
-            'pm', 25 - (select count(distinct v.user_id) from public.visits v where v.day = d::date and v.half = 'pm' and v.user_id <> s.user_id)) order by d)
+        'days', coalesce((select jsonb_agg(jsonb_build_object('day', d::date, 'am', 25 - coalesce(t.am, 0), 'pm', 25 - coalesce(t.pm, 0)) order by d)
           from generate_series(greatest(e.visit_from, public.ph_today() + 1), e.visit_until, interval '1 day') d
+          left join taken t on t.day = d::date
           where public.visit_open(e.period, d::date)), '[]'::jsonb))
       order by array_position(array['prelim', 'midterm', 'finals'], e.period))
       from public.exam_periods e left join public.exam_payments p on p.user_id = s.user_id and p.period = e.period), '[]'::jsonb))
@@ -1122,7 +1125,7 @@ create index if not exists grade_log_class on public.grade_log (class_id, term);
 
 -- The grade equivalent of a percentage: 97 and up is 1.0, 75 is 3.0 (passing), below 75 is 5.0.
 create or replace function public.pct_grade(p numeric) returns numeric
-language sql immutable set search_path = public as $$
+language sql immutable set search_path = public set jit = off as $$
   select case when p is null then null
     when round(p) >= 97 then 1.00 when round(p) >= 94 then 1.25 when round(p) >= 91 then 1.50
     when round(p) >= 88 then 1.75 when round(p) >= 85 then 2.00 when round(p) >= 82 then 2.25
@@ -1130,11 +1133,11 @@ language sql immutable set search_path = public as $$
 $$;
 -- The department of the teacher of a class: its head approves the grades.
 create or replace function public.grade_dept(cid text) returns text
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select f.department from public.faculty f where f.key = public.class_teacher(cid)
 $$;
 create or replace function public.can_approve_grades(cid text) returns boolean
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select coalesce(case st.role
     when 'chair' then st.department = public.grade_dept(cid)
     when 'ge_coordinator' then public.grade_dept(cid) = 'General Education'
@@ -1143,15 +1146,15 @@ language sql stable security definer set search_path = public as $$
   from (select (public.my_staff()).*) st
 $$;
 create or replace function public.is_registrar() returns boolean
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select coalesce((public.my_staff()).role = 'registrar', false)
 $$;
 create or replace function public.sheet_status(cid text, t text) returns text
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select coalesce((select status from public.grade_sheets where class_id = cid and term = t), 'draft')
 $$;
 create or replace function public.log_grade(cid text, t text, uid uuid, act text, det text) returns void
-language sql security definer set search_path = public as $$
+language sql security definer set search_path = public set jit = off as $$
   insert into public.grade_log (class_id, term, user_id, action, detail, by_email, by_name)
   values (cid, t, uid, act, det, (public.my_staff()).email,
     coalesce((select f.name from public.faculty f where f.key = (public.my_staff()).faculty_key), nullif((public.my_staff()).full_name, '')))
@@ -1159,7 +1162,7 @@ $$;
 
 -- The teacher saves grades while the sheet is a draft. Each row is {"user_id": ..., "value": "87" or "INC" or "DRP" or ""}.
 create or replace function public.save_grades(p_class text, p_term text, p_rows jsonb) returns int
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public set jit = off as $$
 declare r jsonb; v text; sc numeric; mk text; old public.grades; n int := 0; uid uuid;
 begin
   if not public.teaches(p_class) then raise exception 'Only the teacher of this class enters its grades.'; end if;
@@ -1195,7 +1198,7 @@ end $$;
 
 -- The teacher submits a complete sheet for approval.
 create or replace function public.submit_grades(p_class text, p_term text) returns void
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public set jit = off as $$
 declare missing int;
 begin
   if not public.teaches(p_class) then raise exception 'Only the teacher of this class submits its grades.'; end if;
@@ -1214,7 +1217,7 @@ end $$;
 
 -- The head of the teacher department approves, or sends the sheet back to the teacher with a note.
 create or replace function public.review_grades(p_class text, p_term text, p_approve boolean, p_note text) returns void
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public set jit = off as $$
 begin
   if not public.can_approve_grades(p_class) then raise exception 'Only the head of the teacher department approves these grades.'; end if;
   if public.sheet_status(p_class, p_term) <> 'submitted' then raise exception 'These grades are not waiting for approval.'; end if;
@@ -1228,7 +1231,7 @@ end $$;
 
 -- The Registrar publishes approved sheets, so the students see them. Returns how many were published.
 create or replace function public.publish_grades(p_class text, p_term text) returns int
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public set jit = off as $$
 declare x record; n int := 0;
 begin
   if not public.is_registrar() then raise exception 'Only the Registrar publishes grades.'; end if;
@@ -1245,7 +1248,7 @@ end $$;
 
 -- Only the Registrar unlocks a sheet, back to a draft, so the teacher can fix it.
 create or replace function public.unlock_grades(p_class text, p_term text, p_note text) returns void
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public set jit = off as $$
 begin
   if not public.is_registrar() then raise exception 'Only the Registrar unlocks grades.'; end if;
   if public.sheet_status(p_class, p_term) = 'draft' then raise exception 'These grades are not locked.'; end if;
@@ -1259,7 +1262,7 @@ end $$;
 -- One class: its students, the three grade sheets and the history. For the teacher, the approver and the Registrar.
 -- Draft grades show to the teacher only.
 create or replace function public.grade_sheet(p_class text) returns jsonb
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select jsonb_build_object('class_id', c.id, 'course', c.course, 'section', c.section,
     'teacher', (select f.name from public.faculty f where f.key = public.class_teacher(c.id)),
     'department', public.grade_dept(c.id), 'mine', public.teaches(c.id), 'can_approve', public.can_approve_grades(c.id),
@@ -1283,7 +1286,7 @@ $$;
 
 -- The sheets an approver or the Registrar works on: every class in their scope, with the status of each term.
 create or replace function public.grade_queue() returns jsonb
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select coalesce(jsonb_agg(jsonb_build_object('class_id', c.id, 'course', c.course, 'section', c.section,
       'teacher', (select f.name from public.faculty f where f.key = public.class_teacher(c.id)), 'department', public.grade_dept(c.id),
       'students', (select count(*) from public.enrollments e where e.class_id = c.id),
@@ -1297,7 +1300,7 @@ $$;
 
 -- What the student sees: their published grades.
 create or replace function public.my_grades() returns jsonb
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public set jit = off as $$
   select coalesce(jsonb_agg(jsonb_build_object('class_id', g.class_id, 'term', g.term, 'score', g.score, 'mark', g.mark,
       'grade', public.pct_grade(g.score), 'published_at', gs.published_at)), '[]'::jsonb)
   from public.grades g join public.grade_sheets gs on gs.class_id = g.class_id and gs.term = g.term and gs.status = 'published'
