@@ -8,6 +8,7 @@ The scheduling page in `web/index.html` signs people in with Supabase and limits
 | Department Chair | their department's major classes, with their own faculty; GE courses their department may teach, for their own sections, with their own faculty; other GE classes of their own sections (time and room, then ask a department) | requests to their department from a department of the same college (and they pick the teacher) |
 | Associate Dean | the classes of their college's sections | requests to a department of their college from another college (and they pick the teacher) |
 | GE Coordinator | GE Department courses (PE, CWTS, PHIL 190, PHIL 220, ARTS 101, ENGL 302), last, once opened | none |
+| Teacher | nothing: sees **My Classes**, the classes given to their own faculty record, with times and rooms, and prints their teaching schedule | none |
 
 **Who may teach each GE course** is a list on the Settings page, started from the loading plans: for example Psychology, Social Work, and Elementary Education for PSYC 160. A department on the list books that course for its own sections with its own instructors, with no approval.
 
@@ -37,9 +38,22 @@ Each faculty profile has a **Specialization**, typed on the Faculty Profiles pag
 2. In the scheduling page: **Settings → People and roles**. Enter the same email, their name, role, college (for associate deans and chairs), and department (for chairs).
 3. Give them the address and the temporary password. They can change it under **Settings → Your account**.
 
+**"Can't reach the server."** Free Supabase projects pause after about a week without use, and then nobody can sign in. Open the project in Supabase and click **Restore project**, wait a minute or two, then sign in again.
+
 Supabase's free plan sends only a few emails an hour, so password resets by email may be slow. Setting a new temporary password from **Authentication → Users** always works.
 
+## Teachers
+
+A teacher's login is linked to their faculty record, so the page knows which classes are theirs.
+
+1. Create the login in Supabase as in **Adding people** above.
+2. In **Settings → People and roles**, enter the email, choose the role **Teacher**, and pick their name under **Faculty record**. Save.
+
+They see **My Classes** (course, section, schedule and room, as a list and as a week) and can print their teaching schedule. They cannot change the schedule, and they do not see the staff list or the requests between departments. A chair, associate dean or dean who also teaches can be given a faculty record too: they then get **My Classes** next to their usual pages. Each faculty record can be linked to one login only.
+
 ## Updating
+
+**When the page asks for it.** If the page says *"The database has not been updated for this version of the page"*, run all of `supabase/setup.sql` again in the SQL Editor, then reload. It keeps every booking, account and setting.
 
 When the data files change, run `python -m scheduler web`, then run the new `supabase/seed.sql` in the SQL Editor and redeploy (Vercel redeploys on every push).
 

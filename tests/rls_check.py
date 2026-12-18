@@ -227,5 +227,40 @@ expect("the chair's change did not apply", True, f"select specialization from fa
 expect("nobody renames faculty from the page", False, f"update faculty set name = 'X' where key = '{fac}'", ADMIN)
 expect("registrar adds staff", True, "insert into staff (email, full_name, role) values ('new@u.edu','New','dean') on conflict do nothing", ADMIN)
 
+# Teachers: a login linked to a faculty record. They read the timetable and change nothing.
+psy_fac = one("select key from faculty where department = 'Psychology' order by key limit 1 offset 1")
+other_fac = one("select key from faculty where department = 'Communication' order by key limit 1 offset 1")
+expect("registrar adds a teacher linked to a faculty record", True,
+       f"insert into staff (email, full_name, role, faculty_key) values ('teacher.psy@u.edu','Teacher','teacher','{psy_fac}') "
+       "on conflict (email) do update set role = excluded.role, faculty_key = excluded.faculty_key returning faculty_key", ADMIN, contains=psy_fac)
+expect("one login per faculty record", False,
+       f"insert into staff (email, full_name, role, faculty_key) values ('teacher.two@u.edu','Two','teacher','{psy_fac}')", ADMIN)
+expect("teacher reads their own faculty key", True, "select my_faculty_key()", "teacher.psy@u.edu", contains=psy_fac)
+expect("teacher reads the timetable", True, "select count(*) > 0 from classes", "teacher.psy@u.edu", contains="t")
+expect("teacher reads only their own staff row", True, "select count(*) from staff", "teacher.psy@u.edu", contains="1")
+expect("teacher does not read requests or submissions", True,
+       "select (select count(*) from submissions) + (select count(*) from ge_requests) + (select count(*) from ge_decisions) + (select count(*) from instructor_requests)",
+       "teacher.psy@u.edu", contains="0")
+expect("chair still reads submissions", True, "select count(*) > 0 from submissions", "chair.psy@u.edu", contains="t")
+expect("teacher cannot book a class", False, bk(psy_major), "teacher.psy@u.edu")
+expect("teacher cannot assign a teacher", False, tc(psy_major, psy_fac), "teacher.psy@u.edu")
+expect("teacher cannot remove a booking", True,
+       "with d as (delete from bookings where class_id in (select id from classes where department = 'Psychology') returning 1) select count(*) from d",
+       "teacher.psy@u.edu", contains="0")
+expect("the teacher's delete removed nothing", True, "select count(*) > 0 from bookings where class_id in (select id from classes where department = 'Psychology')", contains="t")
+expect("teacher cannot relink themselves", True,
+       f"with u as (update staff set faculty_key = '{other_fac}', role = 'dean' where email = 'teacher.psy@u.edu' returning 1) select count(*) from u",
+       "teacher.psy@u.edu", contains="0")
+expect("the teacher's own row is unchanged", True, "select role || ' ' || faculty_key from staff where email = 'teacher.psy@u.edu'", contains=f"teacher {psy_fac}")
+expect("teacher cannot submit a schedule", False, "select submit_schedule('Psychology')", "teacher.psy@u.edu")
+expect("teacher cannot publish", False, "select publish_schedule()", "teacher.psy@u.edu")
+expect("teacher cannot change settings", True, "with u as (update settings set ge_open = not ge_open where id = 1 returning 1) select count(*) from u",
+       "teacher.psy@u.edu", contains="0")
+expect("teacher cannot type a specialization", True,
+       f"with u as (update faculty set specialization = 'X' where key = '{psy_fac}' returning 1) select count(*) from u", "teacher.psy@u.edu", contains="0")
+expect("a chair can also be linked to a faculty record", True,
+       f"update staff set faculty_key = '{other_fac}' where email = 'chair.eco@u.edu' returning faculty_key", ADMIN, contains=other_fac)
+expect("the setup version is recorded", True, "select schema_version >= 1 from settings", contains="t")
+
 print(f"\n{len(failures)} failed" if failures else "\nAll access rules behave as intended.")
 sys.exit(1 if failures else 0)

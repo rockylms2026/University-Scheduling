@@ -22,6 +22,12 @@ SUPABASE_DIR = ROOT / "supabase"
 SUPABASE_JS = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"
 CONFIG_PATH = SUPABASE_DIR / "config.json"
 
+# The version of the database setup this page needs. Raise it whenever schema.sql changes something the
+# page relies on: setup.sql records it as its last step, and the page asks the Registrar to run setup.sql
+# again while the database holds an older number.
+#   1  the teacher role and staff.faculty_key (My Classes)
+SCHEMA_VERSION = 1
+
 
 def q(v) -> str:
     """A SQL literal."""
@@ -84,6 +90,8 @@ update public.faculty n set specialization = o.specialization from public.facult
 update public.classes c set plan_teacher = r.new_key from {moves} where c.plan_teacher = r.old_key;
 update public.teacher_changes t set teacher = r.new_key from {moves} where t.teacher = r.old_key;
 update public.ge_decisions t set teacher = r.new_key from {moves} where t.teacher = r.old_key;
+update public.staff t set faculty_key = r.new_key from {moves} where t.faculty_key = r.old_key
+  and not exists (select 1 from public.staff x where x.faculty_key = r.new_key);
 -- College codes follow the departments.
 update public.staff s set college = d.college from {depts} where s.role = 'chair' and s.department = d.department;
 update public.staff set college = case college when 'CSS' then 'CSBS' when 'CICS' then 'CILS' when 'CISC' then 'CILS'
@@ -151,8 +159,10 @@ def write_web(uni: University, semester: int = 1) -> list[Path]:
     first = (f"-- The first account with full access (the Registrar). Add everyone else on the Settings page.\n"
              f"insert into public.staff (email, full_name, role) values ({q(admin['email'].lower())}, {q(admin.get('name', ''))}, 'registrar')\n"
              "on conflict (email) do nothing;\n") if admin else ""
+    stamp = (f"-- Last step: record the version of this setup, so the page knows the database is up to date.\n"
+             f"update public.settings set schema_version = {SCHEMA_VERSION} where id = 1;\n")
     setup = "\n".join(["-- Class Scheduling: run this once in the Supabase SQL Editor (it is safe to run again).",
-                       (SUPABASE_DIR / "schema.sql").read_text(), seed, first, DEFAULT_REQUESTS])
+                       (SUPABASE_DIR / "schema.sql").read_text(), seed, first, DEFAULT_REQUESTS, stamp])
     (SUPABASE_DIR / "setup.sql").write_text(setup)
 
     data = json.dumps(planner_data(uni, semester), separators=(",", ":")).replace("</", "<\\/")
@@ -162,6 +172,7 @@ def write_web(uni: University, semester: int = 1) -> list[Path]:
             .replace('/*__SEAL__*/""', json.dumps(seal_data_url()))
             .replace("/*__BACKEND__*/null", backend)
             .replace('/*__BUILD__*/""', json.dumps(build_label()))
+            .replace("/*__SCHEMA__*/0", str(SCHEMA_VERSION))
             .replace("<!--__SUPABASE_JS__-->", f'<script src="{SUPABASE_JS}"></script>'))
     WEB_DIR.mkdir(exist_ok=True)
     (WEB_DIR / "index.html").write_text(html)

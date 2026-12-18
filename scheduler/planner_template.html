@@ -198,6 +198,11 @@ dl.about dd { margin: 0; }
 .conf-item .ty { font-size: .68rem; text-transform: uppercase; letter-spacing: .07em; font-weight: 700; color: var(--bad); }
 .conf-item.warn .ty { color: var(--warn); }
 .empty { color: var(--muted); font-size: .86rem; padding: 6px 0; }
+.teach .topbar .search { visibility: hidden; }
+.mycards { display: none; gap: 8px; }
+.mycls { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 4px; }
+@media (max-width: 760px) { .mylist { display: none; } .mycards { display: grid; } }
+@media (max-width: 1100px) { .teach .topbar .search { display: none; } }
 
 /* ----- week grid ----- */
 .week { display: grid; grid-template-columns: 46px repeat(var(--days), minmax(96px, 1fr)); min-width: 660px; padding-bottom: 8px; }
@@ -678,6 +683,7 @@ tr.clickable td { transition: background-color .14s ease; }
 <script>
 const DATA = /*__DATA__*/null;
 const BACKEND = /*__BACKEND__*/null;
+const SCHEMA_VERSION = /*__SCHEMA__*/0;  // the database setup this page needs (settings.schema_version)
 const BUILD = /*__BUILD__*/"";            // shown in the footer, to tell which version is loaded     // null on claude.ai; { kind: "supabase", url, key } for the hosted version
 const UNIVERSITY = "Liberal Arts University of Cagayan Valley";
 const SEAL = /*__SEAL__*/"";            // the university seal, a PNG data URL filled in by the build
@@ -688,8 +694,8 @@ const PART = { Lec: "Lecture", Lab: "Laboratory", PE: "PE", NSTP: "CWTS", Superv
 const COLLEGE_KEYS = ["CSBS", "CILS", "CBAPA", "COE"];
 const SCOPES = [["ALL", "All colleges"], ["CSBS", "CSBS"], ["CILS", "CILS"], ["CBAPA", "CBAPA"], ["COE", "COE"], ["GE", "GE Department"], ["RE", "Religious Education"]];
 const VIEWS = [["home", "Home"], ["dashboard", "Dashboard"], ["timetable", "Timetable"], ["faculty", "Faculty Loads"], ["profiles", "Faculty Profiles"], ["rooms", "Rooms"], ["sections", "Sections"],
-               ["courses", "Courses"], ["conflicts", "Conflicts"], ["approvals", "Approvals"], ["availability", "GE Availability"], ["submissions", "Submissions"], ["reports", "Reports"], ["org", "Organization"], ["settings", "Settings"]];
-const ROLE_NAME = { registrar: "Registrar", dean: "Dean", associate_dean: "Associate Dean", chair: "Department Chair", ge_coordinator: "GE Coordinator", re_coordinator: "Religious Education Coordinator" };
+               ["courses", "Courses"], ["conflicts", "Conflicts"], ["approvals", "Approvals"], ["availability", "GE Availability"], ["submissions", "Submissions"], ["reports", "Reports"], ["org", "Organization"], ["settings", "Settings"], ["myclasses", "My Classes"]];
+const ROLE_NAME = { registrar: "Registrar", dean: "Dean", associate_dean: "Associate Dean", chair: "Department Chair", ge_coordinator: "GE Coordinator", re_coordinator: "Religious Education Coordinator", teacher: "Teacher" };
 const TYPE_LABEL = { lec: "Lecture (major)", lab: "Laboratory block (3 h)", ge: "General education", pe: "PE", cwts: "CWTS (Saturday)", prac: "Practicum supervision" };
 const INTRO = new Set(DATA.intro || []);
 const $ = (id) => document.getElementById(id);
@@ -769,7 +775,7 @@ function listen() {
 function offline() { shared = false; canWrite = false; render(); }
 
 // ---------- people and roles (the hosted version; on claude.ai everyone is the registrar) ----------
-let me = { email: null, name: "", role: "registrar", college: null, department: null };
+let me = { email: null, name: "", role: "registrar", college: null, department: null, faculty: null };
 let settings = { geOpen: true };
 let approvals = {};          // class id -> decision on a borrowed GE class
 let requests = {};           // class id -> { department, college }: the department a section asked
@@ -782,6 +788,9 @@ let staffList = [];
 let specs = {};              // teacher key -> specialization typed on the Faculty Profiles page (wins over the loading plan)
 const specOf = (k) => specs[k] ?? DATA.teachers[k]?.spec ?? "";
 const isAdmin = () => me.role === "registrar" || me.role === "dean";
+// Teachers schedule nothing: they see My Classes (the classes of their faculty record) and their account.
+const isTeacher = () => !!BACKEND && me.role === "teacher";
+const myFaculty = () => (me.faculty && DATA.teachers[me.faculty] ? me.faculty : null);
 const progDept = (section) => DATA.programs[DATA.sections[section].program].dept;
 const chairDept = () => (BACKEND && me.role === "chair" ? me.department : null);
 const mayTeach = (code, dept) => (geLists[code] || []).includes(dept);
@@ -889,7 +898,8 @@ function askable(cls, opt) {
 
 // ---------- hosted version: Supabase ----------
 let sb = null;
-let dbStale = false;         // the database still has the classes of an older version of this page
+let dbStale = false;         // the database is older than this page: its classes, or its setup version
+let classesStale = false, schemaOld = false;
 async function sbAll(q) { const { data, error } = await q; if (error) throw error; return data || []; }
 const sbLoad = {
   faculty: async () => {
@@ -926,11 +936,14 @@ const sbLoad = {
   },
   classes: async () => {      // does the database know this version's classes? (supabase/setup.sql run)
     const ids = [DATA.classes[0], DATA.classes[DATA.classes.length - 1]].map((c) => c.id);
-    dbStale = (await sbAll(sb.from("classes").select("id").in("id", ids))).length < ids.length;
+    classesStale = (await sbAll(sb.from("classes").select("id").in("id", ids))).length < ids.length;
+    dbStale = classesStale || schemaOld;
   },
   settings: async () => {
     const s = (await sbAll(sb.from("settings").select("*")))[0] || {};
     settings = { geOpen: !!s.ge_open };
+    schemaOld = (s.schema_version ?? 0) < SCHEMA_VERSION;      // no such column yet counts as older
+    dbStale = classesStale || schemaOld;
     pubStatus = s.published_at ? { at: s.published_at, by: s.published_by } : null;
   },
   staff: async () => { if (isAdmin()) staffList = await sbAll(sb.from("staff").select("*").order("email")); },
@@ -953,14 +966,18 @@ function sbRefresh(table) {
   clearTimeout(refreshTimers[table]);
   refreshTimers[table] = setTimeout(async () => { try { await sbLoad[table](); rebuild(); render(); } catch (e) { console.error(e); } }, 250);
 }
+// A paused Supabase project (free plan, after a week without use) or no internet: fetch fails outright.
+const NET_DOWN = "Can't reach the server. If this is a demo, the database may be paused. Please try again in a minute.";
+const isNetDown = (e) => /failed to fetch|load failed|networkerror|network request failed|fetch failed|err_network/i.test(String(e?.message ?? e ?? ""))
+  || e?.name === "AuthRetryableFetchError" || e?.status === 0 || e?.status === 503 || e?.status === 540;
 const STALE_MSG = "Not saved: the database has not been updated for this version of the page. The Registrar runs supabase/setup.sql in the Supabase SQL Editor, then reloads.";
-const sbMessage = (e) => dbStale ? STALE_MSG : /row-level security|permission denied|not allowed/i.test(e?.message || "") ? "Your role can't change this class." : e?.message || "Could not save. Try again.";
+const sbMessage = (e) => isNetDown(e) ? NET_DOWN : dbStale ? STALE_MSG : /row-level security|permission denied|not allowed/i.test(e?.message || "") ? "Your role can't change this class." : e?.message || "Could not save. Try again.";
 async function startHosted() {
   sb = window.supabase.createClient(BACKEND.url, BACKEND.key);
   const recovering = /type=recovery/.test(location.hash);
   sb.auth.onAuthStateChange((event) => {
     if (event === "PASSWORD_RECOVERY") showLogin("reset");
-    else if (event === "SIGNED_OUT") { me = { email: null, name: "", role: null }; showLogin("signin"); }
+    else if (event === "SIGNED_OUT") { me = { email: null, name: "", role: null, faculty: null }; showLogin("signin"); }
   });
   const { data } = await sb.auth.getSession();
   if (recovering) return showLogin("reset");
@@ -970,15 +987,16 @@ async function startHosted() {
 async function enter(session) {
   const email = (session.user.email || "").toLowerCase();
   const { data: rows, error } = await sb.from("staff").select("*").eq("email", email);
+  if (error && isNetDown(error)) { loginMsg = NET_DOWN; return showLogin("signin", email); }
   if (error) { loginMsg = `The server refused to read the staff list: ${error.message}${error.code ? ` (${error.code})` : ""}`; return showLogin("norole", email); }
   if (!rows?.length) return showLogin("norole", email);
   const r = rows[0];
-  me = { email, name: r.full_name || email, role: r.role, college: r.college, department: r.department };
+  me = { email, name: r.full_name || email, role: r.role, college: r.college, department: r.department, faculty: r.faculty_key || null };
   shared = true; canWrite = true;
   if (window._lastUser !== email) { state.view = "home"; state.pick = null; state.draft = null; state.staffEdit = null; window._lastUser = email; }
   if (!allowedScopes().includes(state.scope)) state.scope = allowedScopes()[0];
   $("login").hidden = true; $("app").hidden = false;
-  try { await Promise.all(Object.values(sbLoad).map((f) => f())); } catch (e) { toast("Could not load the schedule: " + e.message); }
+  try { await Promise.all(Object.values(sbLoad).map((f) => f())); } catch (e) { toast(isNetDown(e) ? NET_DOWN : "Could not load the schedule: " + e.message); }
   rebuild(); render();
   if (!window._sbChannel) {
     window._sbChannel = sb.channel("schedule");
@@ -1029,9 +1047,16 @@ document.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const role = $("stRole").value, msg = $("stmsg");
     const row = { email: $("stEmail").value.trim().toLowerCase(), full_name: $("stName").value.trim(), role,
-                  college: ["chair", "associate_dean"].includes(role) ? $("stCollege").value : null, department: role === "chair" ? $("stDept").value : null };
+                  college: ["chair", "associate_dean"].includes(role) ? $("stCollege").value : null, department: role === "chair" ? $("stDept").value : null,
+                  faculty_key: $("stFaculty").value || null };
+    if (role === "teacher" && !row.faculty_key) { msg.textContent = "Choose the teacher's faculty record, so they see their own classes."; msg.className = "msg bad"; return; }
+    if (!row.full_name && row.faculty_key) row.full_name = DATA.teachers[row.faculty_key].name;
     const { error } = await sb.from("staff").upsert(row);
-    if (error) { msg.textContent = sbMessage(error); msg.className = "msg bad"; return; }
+    if (error) {
+      const taken = error.code === "23505" && /faculty/i.test(error.message || "");
+      const other = taken && staffList.find((x) => x.faculty_key === row.faculty_key && x.email !== row.email);
+      msg.textContent = taken ? `That faculty record is already linked to ${other ? other.email : "another login"}.` : sbMessage(error); msg.className = "msg bad"; return;
+    }
     state.staffEdit = null; await sbLoad.staff(); render(); toast(`Saved ${row.email}.`); return;
   }
   if (!["signinForm", "forgotForm", "resetForm", "passForm"].includes(id)) return;
@@ -1041,21 +1066,25 @@ document.addEventListener("submit", async (ev) => {
   try {
     if (id === "signinForm") {
       const { data, error } = await sb.auth.signInWithPassword({ email: $("lEmail").value.trim(), password: $("lPass").value });
-      if (error) { loginMsg = /invalid/i.test(error.message) ? "Wrong email or password." : error.message; return showLogin("signin", $("lEmail").value); }
+      if (error) { loginMsg = isNetDown(error) ? NET_DOWN : /invalid/i.test(error.message) ? "Wrong email or password." : error.message; return showLogin("signin", $("lEmail").value); }
       await enter(data.session);
     } else if (id === "forgotForm") {
       const { error } = await sb.auth.resetPasswordForEmail($("lEmail").value.trim(), { redirectTo: location.origin + location.pathname });
-      loginMsg = error ? error.message : "If that email has an account, a reset link has been sent.";
+      loginMsg = error ? (isNetDown(error) ? NET_DOWN : error.message) : "If that email has an account, a reset link has been sent.";
       showLogin("forgot", $("lEmail").value);
     } else if (id === "resetForm" || id === "passForm") {
       const p1 = $(id === "resetForm" ? "lPass" : "nPass").value, p2 = $(id === "resetForm" ? "lPass2" : "nPass2").value;
       const out = id === "resetForm" ? (m) => { loginMsg = m; showLogin("reset"); } : (m) => { $("pwmsg").textContent = m; };
       if (p1 !== p2) return out("The two passwords don't match.");
       const { error } = await sb.auth.updateUser({ password: p1 });
-      if (error) return out(error.message);
+      if (error) return out(isNetDown(error) ? NET_DOWN : error.message);
       if (id === "resetForm") { history.replaceState(null, "", location.pathname); const { data } = await sb.auth.getSession(); await enter(data.session); toast("Password saved."); }
       else { out("Password saved."); ev.target.reset(); }
     }
+  } catch (e) {
+    if (!isNetDown(e)) throw e;
+    if (id === "passForm") { $("pwmsg").textContent = NET_DOWN; return; }
+    loginMsg = NET_DOWN; showLogin(id === "forgotForm" ? "forgot" : id === "resetForm" ? "reset" : "signin", $("lEmail")?.value || "");
   } finally { if (btn) btn.disabled = false; }
 });
 
@@ -1347,10 +1376,11 @@ function navGroups() {
   const has = (k) => (k !== "approvals" && k !== "submissions") || BACKEND;
   const name = Object.fromEntries(VIEWS);
   const g = (key, label, icon, keys, bottom) => ({ key, label, icon, bottom, views: keys.filter(has).map((k) => [k, name[k]]) });
-  return [g("home", "Home", "home", ["home"]), g("dashboard", "Dashboard", "dashboard", ["dashboard"]),
+  if (isTeacher()) return [g("myclasses", "My Classes", "schedule", ["myclasses"]), g("settings", "Settings", "settings", ["settings"], true)];
+  return [g("home", "Home", "home", ["home"]), BACKEND && myFaculty() && g("myclasses", "My Classes", "faculty", ["myclasses"]), g("dashboard", "Dashboard", "dashboard", ["dashboard"]),
     g("schedule", "Scheduling", "schedule", ["timetable", "sections", "courses"]), g("faculty", "Faculty", "faculty", ["profiles", "faculty", "availability"]),
     g("rooms", "Rooms", "rooms", ["rooms"]), g("review", "Review", "review", ["conflicts", "approvals", "submissions"]),
-    g("reports", "Reports", "reports", ["reports"]), g("org", "Organization", "org", ["org"]), g("settings", "Settings", "settings", ["settings"], true)].filter((x) => x.views.length);
+    g("reports", "Reports", "reports", ["reports"]), g("org", "Organization", "org", ["org"]), g("settings", "Settings", "settings", ["settings"], true)].filter((x) => x && x.views.length);
 }
 const VIEW_NOTE = { timetable: "Book times, rooms and teachers", sections: "Each section's week", courses: "Every class of a course",
   faculty: "Teaching load of each instructor", profiles: "Rank, duties and classes", availability: "Free instructors for borrowed GE", conflicts: "Clashes and broken rules",
@@ -1404,11 +1434,15 @@ function renderShell() {
   const scopes = allowedScopes();
   setHTML($("scopeSel"), SCOPES.filter(([k]) => scopes.includes(k)).map(([k, l]) => `<option value="${k}"${state.scope === k ? " selected" : ""}>${esc(chairDept() ? `${l} · ${chairDept()}` : l)}</option>`).join(""));
   $("scopeSel").disabled = scopes.length < 2;
+  const teach = isTeacher();
+  $("scopeSel").hidden = teach;
+  document.body.classList.toggle("teach", teach);      // hides the search and the college filter (styles)
+  document.querySelector(".brand span").textContent = teach ? "Class Scheduling · Faculty" : "Class Scheduling · Registrar";
   const nConf = conflictsInScope().filter((c) => c.sev === "bad").length;
   const unsched = DATA.classes.filter(classInScope).reduce((a, c) => a + c.meetings.filter((m) => !bookings[`${c.id}|${m.part}`]).length, 0);
   const nMine = BACKEND ? DATA.classes.filter((c) => { const a = approvalOf(c); return a && needsMe(c, a); }).length : 0;
   const unseen = unseenSubmissions().length;
-  $("bellBtn").hidden = !BACKEND || !me.email;
+  $("bellBtn").hidden = !BACKEND || !me.email || teach;
   $("bellCount").hidden = !unseen; $("bellCount").textContent = unseen;
   const counts = { timetable: [unsched, false], conflicts: [nConf, nConf > 0], approvals: [nMine, nMine > 0], submissions: [unseen, unseen > 0] };
   setHTML($("side"), navGroups().map((g, i, all) => {
@@ -1424,10 +1458,14 @@ function renderShell() {
   const chip = $("userchip");
   chip.hidden = !BACKEND || !me.email;
   if (BACKEND && me.email) setHTML(chip, `<button type="button" class="avatar" data-usermenu="1" aria-haspopup="true" aria-expanded="${userMenuOpen}" title="${esc(me.name)}">${esc(initials(me.name || me.email))}</button>
-    <div class="pop${userMenuOpen ? " open" : ""}" aria-hidden="${!userMenuOpen}"><div class="who"><b>${esc(me.name || me.email)}</b><span>${esc(ROLE_NAME[me.role] || "")}${me.department ? ` · ${esc(me.department)}` : me.college ? ` · ${esc(me.college)}` : ""}</span><span>${esc(me.email)}</span></div>
+    <div class="pop${userMenuOpen ? " open" : ""}" aria-hidden="${!userMenuOpen}"><div class="who"><b>${esc(me.name || me.email)}</b><span>${esc(ROLE_NAME[me.role] || "")}${me.department ? ` · ${esc(me.department)}` : me.college ? ` · ${esc(me.college)}` : teach && myFaculty() ? ` · ${esc(DATA.teachers[myFaculty()].dept)}` : ""}</span><span>${esc(me.email)}</span></div>
       <button type="button" data-view="settings">Settings and password</button><button type="button" data-auth="signout">Sign out</button></div>`);
   const pubOk = !BACKEND || isAdmin();
   const when = (iso) => iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "—";
+  if (teach) {
+    setHTML($("footer"), `<span class="chip ${pub.cls}">${esc(pub.label)}</span><span class="grow"></span>${BUILD ? `<span class="small">Version ${esc(BUILD)}</span>` : ""}`);
+    return;
+  }
   setHTML($("footer"), `<span>Last saved: <b>${esc(when(lastSaved))}</b></span>
     <span class="chip ${pub.cls}">${esc(pub.label)}</span>
     <span>${shared ? (canWrite ? "Changes are saved for everyone" : "View-only access") : "Not connected: changes here are not saved"}</span>
@@ -1477,6 +1515,8 @@ function setHTML(el, html) {
   if (!el) return;
   const t = el.cloneNode(false); t.innerHTML = html;
   patchChildren(el, t);
+  // A drop-down filled for the first time shows its last option: show the one marked selected.
+  if (el.nodeName === "SELECT") { const i = [...el.options].findIndex((o) => o.hasAttribute("selected")); if (i >= 0 && el.selectedIndex !== i) el.selectedIndex = i; }
 }
 
 // ---------- pages ----------
@@ -1484,12 +1524,14 @@ function render() {
   if (BACKEND && !me.email) return;
   if (!allowedScopes().includes(state.scope)) state.scope = allowedScopes()[0];
   if ((state.view === "approvals" || state.view === "submissions") && !BACKEND) state.view = "dashboard";
+  if (isTeacher() && !["myclasses", "settings"].includes(state.view)) state.view = "myclasses";
+  if (state.view === "myclasses" && !isTeacher() && !(BACKEND && myFaculty())) state.view = "home";
   renderShell(); remember();
   const page = $("page");
   const where = `${state.view}|${state.view === "dashboard" ? state.dashTab : ""}|${state.view === "profiles" ? state.profile || "" : ""}`;
   const moved = render.where !== where, sameView = render.where?.split("|")[0] === state.view;
   const fn = { home: renderHome, dashboard: renderDashboard, timetable: renderTimetable, faculty: renderFaculty, profiles: renderProfiles, rooms: renderRooms, sections: renderSections,
-               courses: renderCourses, conflicts: renderConflicts, approvals: renderApprovals, availability: renderAvailability, submissions: renderSubmissions, reports: renderReports, org: renderOrg, settings: renderSettings }[state.view] || renderHome;
+               courses: renderCourses, conflicts: renderConflicts, approvals: renderApprovals, availability: renderAvailability, submissions: renderSubmissions, reports: renderReports, org: renderOrg, settings: renderSettings, myclasses: renderMyClasses }[state.view] || renderHome;
   const banner = !shared ? `<div class="banner">This copy is not connected to claude.ai, so bookings made here are not saved. Open the page on claude.ai to schedule.</div>`
     : dbStale ? `<div class="banner">The database has not been updated for this version of the page, so bookings can't be saved yet. ${isAdmin() ? "Run supabase/setup.sql once in the Supabase SQL Editor, then reload this page." : "Ask the Registrar to update the database."}</div>` : "";
   const next = page.cloneNode(false);           // the new version, built off-screen
@@ -2651,6 +2693,59 @@ function renderSections(page) {
     <div class="card"><div class="tablebox" style="max-height:none"><table><thead><tr><th>Section</th><th>Program</th><th class="num">Year</th><th class="num">Meetings booked</th><th class="num">Hours/week</th><th>Conflicts</th><th>Practicum days</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 
+// ===== My Classes (hosted version: teachers, and anyone whose login is linked to a faculty record) =====
+// The classes the scheduler gave to this person, with times and rooms, as a list and as a week.
+function meetingWhen(cls, m) {
+  const b = bookings[`${cls.id}|${m.part}`], o = b && findOpt(m.kind, b.pattern);
+  if (!o) return { days: "", time: "", room: "", label: PART[m.part], booked: false };
+  // Meetings at the same hours on several days read as one line, e.g. "MWF 7:30–8:30 AM".
+  const byTime = {};
+  o.iv.forEach(([day, a, z]) => { (byTime[`${a}-${z}`] = byTime[`${a}-${z}`] || { a, z, days: [] }).days.push(DAY_ABBR[day]); });
+  const parts = Object.values(byTime).sort((x, y) => x.a - y.a);
+  return { days: parts.map((x) => x.days.join("")).join(", "), time: parts.map((x) => timeRange(x.a, x.z)).join(", "),
+           room: b.room || (m.kind === "nstp" ? "Grounds" : m.kind === "supervision" ? "Placement" : "No room"), label: PART[m.part], booked: true };
+}
+function renderMyClasses(page) {
+  const key = myFaculty();
+  if (!key) {
+    page.innerHTML = `${head("My Classes", "The classes assigned to you.")}
+      <div class="card"><p class="empty" style="margin:0">Your login is not linked to a faculty record yet, so there are no classes to show.
+      Ask the Registrar to link your email to your name under <b>Settings, People and roles</b>.</p></div>`;
+    return;
+  }
+  const t = DATA.teachers[key];
+  const mine = DATA.classes.filter((c) => teacherOf(c)?.key === key)
+    .sort((a, b) => a.course.localeCompare(b.course, undefined, { numeric: true }) || numSort(a.section, b.section));
+  const week = sessions.filter((x) => x.tkey === key);
+  const hours = week.reduce((a, x) => a + x.end - x.start, 0) / 60;
+  const lu = mine.reduce((a, c) => a + c.lu, 0);
+  const unbooked = mine.reduce((a, c) => a + c.meetings.filter((m) => !bookings[`${c.id}|${m.part}`]).length, 0);
+  const pub = pubState();
+  const note = pub.cls === "good" ? "" : `<div class="banner">${pubStatus?.at ? "The schedule changed after it was last published." : "The schedule is not published yet."} Times and rooms may still change until the Registrar publishes it.</div>`;
+  const rows = mine.map((c) => {
+    const co = DATA.courses[c.course], when = c.meetings.map((m) => meetingWhen(c, m)), multi = when.length > 1;
+    const line = (f) => when.map((w) => `<div>${multi ? `<span class="muted">${esc(w.label === "Laboratory" ? "Lab" : w.label === "Lecture" ? "Lec" : w.label)}:</span> ` : ""}${w.booked ? esc(f(w)) : `<span class="muted">Not scheduled yet</span>`}</div>`).join("");
+    return `<tr><td><b>${esc(c.course)}</b><div class="small muted">${esc(co.title)}</div></td><td>${esc(c.section)}</td><td class="num">${co.credits}</td>
+      <td>${when.length ? line((w) => `${w.days} ${w.time}`) : `<span class="muted">Off campus (placement)</span>`}</td>
+      <td>${when.length ? line((w) => w.room) : `<span class="muted">Placement</span>`}</td></tr>`;
+  }).join("");
+  const cards = mine.map((c) => {
+    const co = DATA.courses[c.course], when = c.meetings.map((m) => meetingWhen(c, m));
+    return `<div class="mycls"><div><b>${esc(c.course)}</b> · ${esc(c.section)}<div class="small muted">${esc(co.title)} · ${co.credits} unit${co.credits === 1 ? "" : "s"}</div></div>
+      ${when.length ? when.map((w) => `<div class="small">${when.length > 1 ? `<span class="muted">${esc(w.label)}:</span> ` : ""}${w.booked ? `<b>${esc(w.days)}</b> ${esc(w.time)} · ${esc(w.room)}` : `<span class="muted">Not scheduled yet</span>`}</div>`).join("")
+        : `<div class="small muted">Off campus (placement)</div>`}</div>`;
+  }).join("");
+  page.innerHTML = `${head("My Classes", `${esc(t.name)} · ${esc(t.rank || "Faculty")} · Department of ${esc(t.dept)}`,
+      mine.length ? `<button type="button" class="btn" data-print="teacher" data-id="${esc(key)}">Print my teaching schedule…</button>` : "")}
+    ${note}
+    <div class="card"><div class="facts"><span><b>${mine.length}</b> class${mine.length === 1 ? "" : "es"}</span><span><b>${lu}</b> of ${t.max} load units</span>
+      <span><b>${hours.toFixed(1)}</b> hours a week</span>${unbooked ? `<span><b>${unbooked}</b> meeting${unbooked === 1 ? "" : "s"} not scheduled yet</span>` : ""}</div>
+    ${mine.length ? `<div class="mylist"><div class="scroll"><table><thead><tr><th>Course</th><th>Section</th><th class="num">Units</th><th>Schedule</th><th>Room</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+      <div class="mycards">${cards}</div>`
+      : `<p class="empty" style="margin:0">No classes are assigned to you yet. They appear here once the scheduler gives you a class.</p>`}</div>
+    ${week.length ? `<div class="card"><h2>Week</h2><div class="scroll">${grid(week, { focus: { teacher: key } })}</div>${legend()}</div>` : ""}`;
+}
+
 // ===== Courses =====
 function renderCourses(page) {
   if (unitScope()) return renderGE(page, "courses");
@@ -2799,16 +2894,29 @@ function renderReports(page) {
 }
 
 // ===== Settings =====
+function accountCard() {
+  const fk = myFaculty();
+  return `<div class="card form"><h2>Your account</h2><dl class="about"><dt>Name</dt><dd>${esc(me.name)}</dd><dt>Email</dt><dd>${esc(me.email)}</dd>
+      <dt>Role</dt><dd>${esc(ROLE_NAME[me.role])}${me.department ? ` · ${esc(me.department)}` : ""}${me.college ? ` · ${esc(me.college)}` : ""}</dd>
+      ${fk ? `<dt>Faculty record</dt><dd>${esc(DATA.teachers[fk].name)} · ${esc(DATA.teachers[fk].dept)}</dd>` : ""}</dl>
+      <form id="passForm" style="display:grid;gap:10px"><label>New password<input id="nPass" type="password" minlength="8" autocomplete="new-password" required></label>
+      <label>Type it again<input id="nPass2" type="password" minlength="8" autocomplete="new-password" required></label>
+      <div class="actions"><button type="submit" class="btn primary">Change password</button><span class="msg good" id="pwmsg"></span></div></form></div>`;
+}
+const facultyByName = () => Object.keys(DATA.teachers).sort((a, b) => DATA.teachers[a].name.localeCompare(DATA.teachers[b].name));
 function renderSettings(page) {
+  if (isTeacher()) { page.innerHTML = `${head("Settings", "Your account and password.")}<div class="grid3">${accountCard()}</div>`; return; }
   renderSettingsBase(page);
   if (!BACKEND) return;
   const colleges = COLLEGE_KEYS;
   const deptsOf = (col) => [...new Set(Object.values(DATA.teachers).filter((t) => t.college === col).map((t) => t.dept))].sort();
-  const ed = state.staffEdit || { email: "", full_name: "", role: "chair", college: "CSBS", department: deptsOf("CSBS")[0] };
+  const ed = state.staffEdit || { email: "", full_name: "", role: "chair", college: "CSBS", department: deptsOf("CSBS")[0], faculty_key: null };
+  const facName = (k) => (k && DATA.teachers[k] ? DATA.teachers[k].name : "");
   const people = isAdmin() ? `<div class="card" style="grid-column:1/-1"><div class="cardhead"><h2>People and roles</h2><span class="small muted">${staffList.length} accounts</span></div>
-      <p class="small muted" style="margin:0">Create each person's login in Supabase (Authentication → Users → Add user), then give their email a role here. An email with no role can sign in but sees nothing.</p>
-      <div class="scroll"><table><thead><tr><th>Email</th><th>Name</th><th>Role</th><th>College</th><th>Department</th><th></th></tr></thead><tbody>
+      <p class="small muted" style="margin:0">Create each person's login in Supabase (Authentication → Users → Add user), then give their email a role here. An email with no role can sign in but sees nothing. A teacher's login is linked to their faculty record, so they see their own classes.</p>
+      <div class="scroll"><table><thead><tr><th>Email</th><th>Name</th><th>Role</th><th>College</th><th>Department</th><th>Faculty record</th><th></th></tr></thead><tbody>
         ${staffList.map((x) => `<tr><td>${esc(x.email)}</td><td>${esc(x.full_name)}</td><td>${esc(ROLE_NAME[x.role])}</td><td>${esc(x.college || "—")}</td><td>${esc(x.department || "—")}</td>
+          <td>${x.faculty_key ? esc(facName(x.faculty_key) || x.faculty_key) : x.role === "teacher" ? `<span class="chip warn">Not linked</span>` : `<span class="muted">None</span>`}</td>
           <td><div class="actions"><button type="button" class="btn" data-staffedit="${esc(x.email)}">Edit</button>${x.email !== me.email ? `<button type="button" class="btn danger" data-staffdel="${esc(x.email)}">Remove</button>` : ""}</div></td></tr>`).join("")}
       </tbody></table></div>
       <form class="form" id="staffForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end">
@@ -2817,16 +2925,13 @@ function renderSettings(page) {
         <label>Role<select id="stRole">${Object.entries(ROLE_NAME).map(([k, l]) => `<option value="${k}"${ed.role === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
         <label>College<select id="stCollege">${colleges.map((c) => `<option${ed.college === c ? " selected" : ""}>${c}</option>`).join("")}</select></label>
         <label>Department<select id="stDept">${deptsOf(ed.college || "CSBS").map((d) => `<option${ed.department === d ? " selected" : ""}>${esc(d)}</option>`).join("")}</select></label>
+        <label>Faculty record<select id="stFaculty"><option value="">None</option>${facultyByName().map((k) => `<option value="${esc(k)}"${ed.faculty_key === k ? " selected" : ""}>${esc(DATA.teachers[k].name)} · ${esc(DATA.teachers[k].dept)}</option>`).join("")}</select></label>
         <div class="actions"><button type="submit" class="btn primary">Save person</button>${state.staffEdit ? `<button type="button" class="btn" data-staffedit="">Clear</button>` : ""}<span class="msg" id="stmsg"></span></div>
-      </form><p class="small muted" style="margin:0">College applies to associate deans and chairs; department applies to chairs only.</p></div>` : "";
+      </form><p class="small muted" style="margin:0">College applies to associate deans and chairs; department applies to chairs only. Faculty record is required for teachers, and optional for anyone else who also teaches (they get My Classes too).</p></div>` : "";
   const phase = isAdmin() ? `<div class="card"><h2>Scheduling phase</h2>
       <label class="switch"><input type="checkbox" id="geOpen"${settings.geOpen ? " checked" : ""}> GE Department and Religious Education scheduling is open</label>
       <p class="small muted" style="margin:0">The GE Coordinator schedules the GE Department courses (PE, CWTS, PHIL 190, PHIL 220, ARTS 101, ENGL 302) last, around the finished department schedules, and the Religious Education Coordinator the religion courses (REL). Open it when the departments are done.</p></div>` : "";
-  const account = `<div class="card form"><h2>Your account</h2><dl class="about"><dt>Name</dt><dd>${esc(me.name)}</dd><dt>Email</dt><dd>${esc(me.email)}</dd>
-      <dt>Role</dt><dd>${esc(ROLE_NAME[me.role])}${me.department ? ` · ${esc(me.department)}` : ""}${me.college ? ` · ${esc(me.college)}` : ""}</dd></dl>
-      <form id="passForm" style="display:grid;gap:10px"><label>New password<input id="nPass" type="password" minlength="8" autocomplete="new-password" required></label>
-      <label>Type it again<input id="nPass2" type="password" minlength="8" autocomplete="new-password" required></label>
-      <div class="actions"><button type="submit" class="btn primary">Change password</button><span class="msg good" id="pwmsg"></span></div></form></div>`;
+  const account = accountCard();
   const depts = [...new Set(Object.values(DATA.teachers).map((t) => t.dept))].filter((x) => x !== "General Education" && x !== "Religious Education").sort();
   const courses = Object.keys(geLists).length ? [...new Set([...Object.keys(DATA.geTeachers || {}), ...Object.keys(geLists)])].sort() : Object.keys(DATA.geTeachers || {}).sort();
   const lists = `<div class="card" style="grid-column:1/-1"><div class="cardhead"><h2>Who may teach each GE course</h2><span class="small muted">GE Department courses are not listed: the GE Coordinator schedules them</span></div>
@@ -3304,15 +3409,16 @@ function openPrint(kind, id) {
     const dept = DATA.teachers[id].dept;
     const all = Object.entries(DATA.teachers).filter(([, t]) => t.dept === dept).sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([k]) => k);
     const inView = Object.keys(DATA.teachers).filter(teacherInScope).sort((a, b) => DATA.teachers[a].name.localeCompare(DATA.teachers[b].name));
-    printJob = { kind, one: [id], all, oneLabel: `This teacher (${DATA.teachers[id].name})`, allLabel: `All ${all.length} teachers of the Department of ${dept}`,
-                 all2: inView, allLabel2: `All ${inView.length} faculty in ${scopeName()}` };
+    printJob = isTeacher() ? { kind, one: [id], all: null, oneLabel: `My teaching schedule (${DATA.teachers[id].name})`, all2: null }
+      : { kind, one: [id], all, oneLabel: `This teacher (${DATA.teachers[id].name})`, allLabel: `All ${all.length} teachers of the Department of ${dept}`,
+          all2: inView, allLabel2: `All ${inView.length} faculty in ${scopeName()}` };
   } else {
     const all = Object.keys(DATA.rooms).filter((n) => DATA.rooms[n].college === DATA.rooms[id].college).sort(numSort);
     const inView = Object.keys(DATA.rooms).filter(roomInScope).sort(numSort);
     printJob = { kind, one: [id], all, oneLabel: `This room (${id})`, allLabel: `All ${all.length} rooms of ${DATA.rooms[id].college === "SHARED" ? "the shared facilities" : DATA.rooms[id].college}`,
                  all2: inView, allLabel2: `All ${inView.length} rooms in ${scopeName()}` };
   }
-  if (printJob.all2.length === printJob.all.length) printJob.all2 = null;
+  if (printJob.all2 && printJob.all2.length === printJob.all.length) printJob.all2 = null;
   renderPrintPanel();
 }
 function renderPrintPanel(msg = "", bad = false) {
@@ -3325,7 +3431,7 @@ function renderPrintPanel(msg = "", bad = false) {
     <p class="small muted" style="margin:0">Creates a black-and-white PDF (Letter, landscape) to save, print, or send.</p>
     <div><span class="fieldlabel">Include</span>
       <label class="choice"><input type="radio" name="pscope" id="pscopeOne" value="one" checked> ${esc(printJob.oneLabel)}</label>
-      <label class="choice"><input type="radio" name="pscope" id="pscopeAll" value="all"> ${esc(printJob.allLabel)}, one per page</label>
+      ${printJob.all ? `<label class="choice"><input type="radio" name="pscope" id="pscopeAll" value="all"> ${esc(printJob.allLabel)}, one per page</label>` : ""}
       ${printJob.all2 ? `<label class="choice"><input type="radio" name="pscope" id="pscopeAll2" value="all2"> ${esc(printJob.allLabel2)}, one per page</label>` : ""}</div>
     <div class="grid2">
       <label for="pUniv">Name of the university<input id="pUniv" value="${esc(printCfg.university)}" placeholder="Printed at the top"></label>
@@ -3342,7 +3448,7 @@ function readPrintForm() {
                preparedBy: $("pPrep").value.trim(), preparedTitle: $("pPrepTitle").value.trim() };
   try { localStorage.setItem("cs-print", JSON.stringify(printCfg)); } catch (e) {}
   if ($("pscopeAll2")?.checked) return { ids: printJob.all2, label: printJob.allLabel2 };
-  return $("pscopeAll").checked ? { ids: printJob.all, label: printJob.allLabel } : { ids: printJob.one, label: null };
+  return $("pscopeAll")?.checked ? { ids: printJob.all, label: printJob.allLabel } : { ids: printJob.one, label: null };
 }
 
 // Rows for the class list and the sessions for the grid.
@@ -3562,7 +3668,7 @@ document.addEventListener("click", (ev) => {
 
 // ---------- start ----------
 if (SEAL) $("topSeal").src = SEAL; else $("topSeal").hidden = true;
-if (BACKEND) { $("app").hidden = true; startHosted().catch((e) => { loginMsg = "Could not reach the server: " + e.message; showLogin("signin"); }); }
+if (BACKEND) { $("app").hidden = true; startHosted().catch((e) => { loginMsg = isNetDown(e) ? NET_DOWN : "Could not reach the server: " + e.message; showLogin("signin"); }); }
 else rebuild(), render();
 if (!BACKEND) (async () => {
   let db = null;

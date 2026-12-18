@@ -12,7 +12,9 @@
 --   ge_coordinator     courses of the GE Department, once the Registrar or Dean opens them, with no approval
 --   re_coordinator     religion courses of the Religious Education Department, opened together with the GE
 --                      Department, with its own faculty and no approval
--- Everyone with a role can read the whole timetable, because conflict checks need it.
+--   teacher            schedules nothing. Sees the classes given to their own faculty record (staff.faculty_key)
+-- Everyone with a role can read the whole timetable, because conflict checks need it. Teachers do not read
+-- the staff list (beyond their own row) or the requests, answers and submissions between departments.
 --
 -- GE teaching lists (ge_teachers): the departments that may teach each GE course. A department
 -- teaches a GE course for its own sections when it is on the list for that course. Otherwise the
@@ -74,7 +76,11 @@ create table if not exists public.staff (
 );
 alter table public.staff drop constraint if exists staff_role_check;
 alter table public.staff add constraint staff_role_check
-  check (role in ('registrar', 'dean', 'associate_dean', 'chair', 'ge_coordinator', 're_coordinator'));
+  check (role in ('registrar', 'dean', 'associate_dean', 'chair', 'ge_coordinator', 're_coordinator', 'teacher'));
+-- The faculty record of the person behind this login: a teacher sees the classes of this record
+-- (My Classes), and so does a chair or dean who also teaches. One login per faculty record.
+alter table public.staff add column if not exists faculty_key text references public.faculty(key) on delete set null;
+create unique index if not exists staff_faculty_key_unique on public.staff (faculty_key) where faculty_key is not null;
 
 -- ---------- the schedule ----------
 create table if not exists public.bookings (
@@ -150,6 +156,9 @@ create table if not exists public.settings (
   updated_at     timestamptz not null default now()
 );
 insert into public.settings (id) values (1) on conflict do nothing;
+-- The version of this setup last run. The page compares it with the version it expects and asks the
+-- Registrar to run setup.sql again when the database is older. Set as the last step of setup.sql.
+alter table public.settings add column if not exists schema_version int not null default 0;
 
 -- ---------- helpers ----------
 create or replace function public.my_staff() returns public.staff
@@ -165,6 +174,18 @@ $$;
 create or replace function public.has_role() returns boolean
 language sql stable security definer set search_path = public as $$
   select (public.my_staff()).email is not null
+$$;
+
+-- Someone who takes part in scheduling: any role but teacher.
+create or replace function public.is_scheduler() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((public.my_staff()).role <> 'teacher', false)
+$$;
+
+-- The faculty record of the signed-in person, if their login is linked to one.
+create or replace function public.my_faculty_key() returns text
+language sql stable security definer set search_path = public as $$
+  select (public.my_staff()).faculty_key
 $$;
 
 create or replace function public.class_teacher(cid text) returns text
@@ -542,7 +563,7 @@ create policy admin_ge_teachers on public.ge_teachers for all to authenticated u
 
 drop policy if exists read_staff on public.staff;
 create policy read_staff on public.staff for select to authenticated
-  using (public.is_admin() or email = lower(auth.jwt() ->> 'email') or public.has_role());
+  using (public.is_admin() or email = lower(auth.jwt() ->> 'email') or public.is_scheduler());
 drop policy if exists admin_staff on public.staff;
 create policy admin_staff on public.staff for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
@@ -568,17 +589,17 @@ create policy remove_teacher_changes on public.teacher_changes for delete to aut
 
 -- Requests and answers are written only through request_ge() and decide_ge().
 drop policy if exists read_ge_requests on public.ge_requests;
-create policy read_ge_requests on public.ge_requests for select to authenticated using (public.has_role());
+create policy read_ge_requests on public.ge_requests for select to authenticated using (public.is_scheduler());
 drop policy if exists read_ge_decisions on public.ge_decisions;
-create policy read_ge_decisions on public.ge_decisions for select to authenticated using (public.has_role());
+create policy read_ge_decisions on public.ge_decisions for select to authenticated using (public.is_scheduler());
 
 -- Instructor requests are written only through ask_instructor() and close_instructor_request().
 drop policy if exists read_instructor_requests on public.instructor_requests;
-create policy read_instructor_requests on public.instructor_requests for select to authenticated using (public.has_role());
+create policy read_instructor_requests on public.instructor_requests for select to authenticated using (public.is_scheduler());
 
 -- Submissions are written only through submit_schedule().
 drop policy if exists read_submissions on public.submissions;
-create policy read_submissions on public.submissions for select to authenticated using (public.has_role());
+create policy read_submissions on public.submissions for select to authenticated using (public.is_scheduler());
 
 drop policy if exists read_settings on public.settings;
 create policy read_settings on public.settings for select to authenticated using (public.has_role());
@@ -592,7 +613,7 @@ grant select on public.faculty, public.classes, public.ge_requests, public.ge_de
 grant select, insert, update, delete on public.staff, public.bookings, public.teacher_changes, public.ge_teachers to authenticated;
 grant select, update on public.settings to authenticated;
 -- Every helper the access rules call must be runnable by signed-in users (some projects do not grant this by default).
-grant execute on function public.my_staff(), public.is_admin(), public.has_role(), public.class_teacher(text),
+grant execute on function public.my_staff(), public.is_admin(), public.has_role(), public.is_scheduler(), public.my_faculty_key(), public.class_teacher(text),
   public.class_schedule(text), public.may_teach(text, text), public.class_kind(text), public.own_ge_left(text),
   public.request_dept(text), public.request_college(text), public.can_edit_class(text), public.can_decide(text),
   public.can_assign(text, text), public.needs_approval(text), public.can_request(text),
@@ -622,3 +643,4 @@ do $$ begin
   begin alter publication supabase_realtime add table public.staff; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.faculty; exception when duplicate_object then null; end;
 end $$;
+
