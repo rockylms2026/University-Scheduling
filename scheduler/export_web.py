@@ -195,22 +195,17 @@ end $$;
 
 LOGINS_SQL = """-- Logins for every faculty member, for the Supabase SQL Editor. Run this AFTER setup.sql.
 --
--- 1. On the line that says TYPE-THE-STARTING-PASSWORD-HERE, replace those words with the starting password
---    (at least 8 characters), keeping the single quotes around it.
--- 2. Click Run. Logins that already exist are left alone, so it is safe to run again.
--- 3. The last result lists every faculty email and whether its login is ready.
+-- 1. Click Run. Logins that already exist are left alone, so it is safe to run again.
+-- 2. The last result lists every faculty email and whether its login is ready.
 --
--- The password is not saved in this file or on GitHub. Everyone signs in with it once and changes it under
--- Settings, Your account.
+-- Every login starts with the password 123456 (demo data only). This file is public on GitHub, so anyone
+-- who reads it knows the starting password: each person should change it under Settings, Your account.
 do $logins$
 declare
-  pw   text := 'TYPE-THE-STARTING-PASSWORD-HERE';
+  pw   text := '123456';
   e    text;
   uid  uuid;
 begin
-  if pw = 'TYPE-THE-STARTING-PASSWORD-HERE' or length(pw) < 8 then
-    raise exception 'Type a starting password of at least 8 characters first, at the top of this file.';
-  end if;
   foreach e in array array[{emails}] loop
     -- Only people who have a role (setup.sql), and only once.
     if exists (select 1 from public.staff s where s.email = e) and not exists (select 1 from auth.users u where lower(u.email) = e) then

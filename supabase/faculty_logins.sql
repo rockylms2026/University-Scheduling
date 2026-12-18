@@ -1,21 +1,16 @@
 -- Logins for every faculty member, for the Supabase SQL Editor. Run this AFTER setup.sql.
 --
--- 1. On the line that says TYPE-THE-STARTING-PASSWORD-HERE, replace those words with the starting password
---    (at least 8 characters), keeping the single quotes around it.
--- 2. Click Run. Logins that already exist are left alone, so it is safe to run again.
--- 3. The last result lists every faculty email and whether its login is ready.
+-- 1. Click Run. Logins that already exist are left alone, so it is safe to run again.
+-- 2. The last result lists every faculty email and whether its login is ready.
 --
--- The password is not saved in this file or on GitHub. Everyone signs in with it once and changes it under
--- Settings, Your account.
+-- Every login starts with the password 123456 (demo data only). This file is public on GitHub, so anyone
+-- who reads it knows the starting password: each person should change it under Settings, Your account.
 do $logins$
 declare
-  pw   text := 'TYPE-THE-STARTING-PASSWORD-HERE';
+  pw   text := '123456';
   e    text;
   uid  uuid;
 begin
-  if pw = 'TYPE-THE-STARTING-PASSWORD-HERE' or length(pw) < 8 then
-    raise exception 'Type a starting password of at least 8 characters first, at the top of this file.';
-  end if;
   foreach e in array array['leonorav@laucv.edu', 'ronaldom@laucv.edu', 'charmaineu@laucv.edu', 'jericov@laucv.edu', 'abigailf@laucv.edu', 'fernandof@laucv.edu', 'estelat@laucv.edu', 'rodelm@laucv.edu', 'liezlc@laucv.edu', 'adrianr@laucv.edu', 'josephiner@laucv.edu', 'francisg@laucv.edu', 'doloresc@laucv.edu', 'evelynl@laucv.edu', 'paulineg@laucv.edu', 'arvint@laucv.edu', 'marivicp@laucv.edu', 'ramonv@laucv.edu', 'dianec@laucv.edu', 'francisi@laucv.edu', 'jennifers@laucv.edu', 'antoniom@laucv.edu', 'hillaryr@laucv.edu', 'remediost@laucv.edu', 'analynv@laucv.edu', 'virgilioq@laucv.edu', 'josefinao@laucv.edu', 'teresae@laucv.edu', 'amadon@laucv.edu', 'liwayways@laucv.edu', 'emilioa@laucv.edu', 'rosariog@laucv.edu', 'biancav@laucv.edu', 'jonathanb@laucv.edu', 'alvins@laucv.edu', 'manuelf@laucv.edu', 'juliusn@laucv.edu', 'rebeccam@laucv.edu', 'nathanielo@laucv.edu', 'rodolfou@laucv.edu', 'kimberlys@laucv.edu', 'rogeliol@laucv.edu', 'marissap@laucv.edu', 'ernestod@laucv.edu', 'mariela@laucv.edu', 'rafaelb@laucv.edu', 'paoloi@laucv.edu', 'lizas@laucv.edu', 'teresitav@laucv.edu', 'danielr@laucv.edu', 'patriciay@laucv.edu', 'rowenad@laucv.edu', 'kristinel@laucv.edu', 'joaquine@laucv.edu', 'benedictm@laucv.edu', 'angelicat@laucv.edu', 'ianb@laucv.edu', 'celester@laucv.edu', 'herminiob@laucv.edu', 'janinec@laucv.edu', 'rodrigos@laucv.edu', 'marjoriep@laucv.edu', 'marial@laucv.edu', 'kathleenr@laucv.edu', 'danicas@laucv.edu', 'dennisc@laucv.edu', 'rowenam@laucv.edu', 'markt@laucv.edu', 'maricarb@laucv.edu', 'ramone@laucv.edu', 'liezelc@laucv.edu', 'bernardoa@laucv.edu', 'angelicas@laucv.edu', 'lorenzog@laucv.edu', 'rosemariea@laucv.edu', 'joshuac@laucv.edu', 'elijahs@laucv.edu', 'josephm@laucv.edu', 'estherp@laucv.edu', 'danielm@laucv.edu', 'benjaminc@laucv.edu', 'ruths@laucv.edu'] loop
     -- Only people who have a role (setup.sql), and only once.
     if exists (select 1 from public.staff s where s.email = e) and not exists (select 1 from auth.users u where lower(u.email) = e) then
