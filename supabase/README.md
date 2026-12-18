@@ -10,7 +10,7 @@ The scheduling page in `web/index.html` signs people in with Supabase and limits
 | GE Coordinator | GE Department courses (PE, CWTS, PHIL 190, PHIL 220, ARTS 101, ENGL 302), last, once opened | none |
 | Teacher | nothing: sees **My Classes**, the classes given to their own faculty record, with times and rooms, and prints their teaching schedule | none |
 
-**Who may teach each GE course** is a list on the Settings page, started from the loading plans: for example Psychology, Social Work, and Elementary Education for PSYC 160. A department on the list books that course for its own sections with its own instructors, with no approval.
+**Who may teach each GE course** is a list on the Settings page, started from the loading plans: for example Psychology and Secondary Education for PSYC 160. A department on the list books that course for its own sections with its own instructors, with no approval.
 
 **Submitting.** A chair submits when the department's own part is done: every major class and every GE class it teaches has a time (a room where needed) and a teacher. Borrowed GE classes and GE Department courses do not count. If anything is missing, a pop-up lists it and the submission is refused. The Submissions page and the bell show who has submitted; a department is *fully complete* once its borrowed GE classes are booked and approved.
 
@@ -54,6 +54,8 @@ They see **My Classes** (course, section, schedule and room, as a list and as a 
 ## Updating
 
 **When the page asks for it.** If the page says *"The database has not been updated for this version of the page"*, run all of `supabase/setup.sql` again in the SQL Editor, then reload. It keeps every booking, account and setting.
+
+**December 2026 (version 2).** Programs were removed (Tourism and Hospitality Management, Public Administration, Social Work, and the BSEd Social Sciences major) and every program now runs one section per year. The first time `setup.sql` runs on a database older than version 2, the schedule starts over: bookings, chosen teachers, requests and submissions are removed and the schedule is unpublished. Faculty, accounts and settings stay. Later runs keep the schedule. Accounts of people from removed departments stay until you remove them under **Settings, People and roles**.
 
 When the data files change, run `python -m scheduler web`, then run the new `supabase/seed.sql` in the SQL Editor and redeploy (Vercel redeploys on every push).
 

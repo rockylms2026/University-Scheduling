@@ -623,6 +623,23 @@ grant execute on function public.my_staff(), public.is_admin(), public.has_role(
   public.publish_schedule(), public.stamp_row() to authenticated;
 revoke all on all tables in schema public from anon;
 
+-- ---------- one-time steps ----------
+-- Version 2 (December 2026): programs removed and one section per year level. The schedule starts over,
+-- once: every booking, teacher chosen, request, answer and submission is removed, and the schedule is
+-- unpublished. Faculty, accounts and settings stay. Later runs of this setup skip this step.
+do $$ begin
+  if (select schema_version from public.settings where id = 1) < 2 then
+    delete from public.ge_decisions;
+    delete from public.ge_requests;
+    delete from public.instructor_requests;
+    delete from public.bookings;
+    delete from public.teacher_changes;
+    delete from public.submissions;
+    update public.classes set plan_teacher = null where plan_teacher is not null;
+    update public.settings set published_at = null, published_by = null, ge_open = false where id = 1;
+  end if;
+end $$;
+
 -- ---------- live updates ----------
 alter table public.bookings replica identity full;
 alter table public.teacher_changes replica identity full;

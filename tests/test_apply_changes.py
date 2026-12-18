@@ -12,23 +12,23 @@ def test_changes_become_overrides(tmp_path):
     shutil.copytree(DATA_DIR, data)
     uni = load_university(data)
     items = [
-        {"type": "assign", "sem": 1, "course": "FIL 207", "section": "BSA 1A", "newTeacher": "Ms. Ana Cruz"},
-        {"type": "assign", "sem": 1, "course": "FIL 207", "section": "BSA 1B", "teacher": "COE-S8"},
-        {"type": "move", "sem": 1, "course": "IT 210", "section": "BSIT 2A", "part": "Lec", "pattern": "M2 MW", "room": "SIN 202"},
-        {"type": "approve", "sem": 2, "course": "BAN 403", "section": "BSBA 4-BAN", "part": "Lec", "decision": "another_time"},
+        {"type": "assign", "sem": 1, "course": "FIL 207", "section": "BSA 1", "newTeacher": "Ms. Ana Cruz"},
+        {"type": "assign", "sem": 1, "course": "FIL 207", "section": "BSBA 1", "teacher": "COE-S8"},
+        {"type": "move", "sem": 1, "course": "IT 210", "section": "BSIT 2", "part": "Lec", "pattern": "M2 MW", "room": "SIN 202"},
+        {"type": "approve", "sem": 2, "course": "BUS 213", "section": "BSBA 2", "part": "Lec", "decision": "another_time"},
     ]
     counts = apply_changes(items, uni, data)
     assert counts == {"move": 1, "assign": 2, "approve": 0, "another_time": 1}
 
     uni = load_university(data)
     classes = {(k.course.code, k.section.name): k for k in uni.classes_for(1)}
-    assert classes[("FIL 207", "BSA 1A")].faculty.name == "Ms. Ana Cruz"
-    assert classes[("FIL 207", "BSA 1B")].faculty.key == "COE-S8"
-    k = classes[("IT 210", "BSIT 2A")]
+    assert classes[("FIL 207", "BSA 1")].faculty.name == "Ms. Ana Cruz"
+    assert classes[("FIL 207", "BSBA 1")].faculty.key == "COE-S8"
+    k = classes[("IT 210", "BSIT 2")]
     choices = _choices(uni, Meeting("x", k, "Lec", "lab_lecture"), {})
     assert {c.option.label for c in choices} == {"M2 MW"}
     assert {c.pool for c in choices} == {"classrooms:CILS"}
-    ban = next(k for k in uni.classes_for(2) if k.course.code == "BAN 403")
+    ban = next(k for k in uni.classes_for(2) if k.course.code == "BUS 213")
     assert not any(c.option.exception for c in _choices(uni, Meeting("y", ban, "Lec", "lab_lecture"), {}))
 
     # Applying the same change twice does not duplicate it.

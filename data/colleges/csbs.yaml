@@ -8,7 +8,6 @@
 #   CODE: {title: ..., kind: field, credits: 6, placement: [Mon, Wed, Fri]}
 #                                                 internship / practicum: students are off campus on the
 #                                                 placement days; the teacher gets one weekly supervision period
-# Curriculum entries "CODE @X" run once for track group X (Years 3 and 4).
 # Loads list, per semester and faculty ID, "course: section, section, ...".
 college: CSBS
 name: College of Social and Behavioral Sciences
@@ -32,17 +31,12 @@ courses:
   PSYC 340: Research in Psychology 1
   PSYC 410: Research in Psychology 2
   PSYC 420: Professional Ethics in Psychology
-  PSYC 490: {title: Practicum in Psychology (track-based placement), kind: field, credits: 6, placement: [Mon, Wed, Fri]}
+  PSYC 490: {title: Practicum in Psychology, kind: field, credits: 6, placement: [Mon, Wed, Fri]}
   PSYC 351: Theories and Techniques of Counseling
-  PSYC 352: Counseling Skills and Interviewing
-  PSYC 361: "Personnel Psychology: Recruitment, Selection, and Placement"
   PSYC 362: Organizational Behavior and Development
   PSYC 451: Group Processes and Group Counseling
-  PSYC 452: Crisis Intervention and Mental Health Promotion
   PSYC 453: Career Development and Counseling
   PSYC 461: Training and Development
-  PSYC 462: Performance Management and Compensation
-  PSYC 463: Workplace Well-Being and Occupational Health
   POLS 101: Introduction to Political Science
   POLS 110: Philippine Government and Politics
   POLS 120: Classical Political Theory
@@ -127,53 +121,25 @@ courses:
   CA 101: Institutional Corrections
   CA 102: Non-Institutional Corrections
   CA 103: Therapeutic Modalities
-  SW 101: Introduction to Social Work
-  SW 102: Human Behavior and the Social Environment 1
-  SW 103: "Social Welfare Policies, Programs, and Services"
-  SW 104: Philippine Social Realities and Social Welfare History
-  SW 201: Human Behavior and the Social Environment 2
-  SW 202: Social Work Practice with Individuals
-  SW 203: Social Work Practice with Families
-  SW 204: Social Work Practice with Groups
-  SW 205: Community Organizing and Development
-  SW 206: Interviewing and Counseling Skills in Social Work
-  SW 207: Social Work Values and Ethics
-  SW 301: Social Work Research 1
-  SW 302: Social Work Research 2 (Thesis)
-  SW 303: Social Welfare Administration
-  SW 304: Social Legislation
-  SW 305: "Social Work with Children, Youth, and Families at Risk"
-  SW 306: Social Work in Mental Health and Disability
-  SW 307: Social Work in Disaster and Emergency Settings
-  SW 308: "Gender, Development, and Social Work"
-  SW 309: Social Work with Older Persons
-  SW 310: Social Work in Correctional and Justice Settings
-  SW 311: Social Work Supervision and Integration Seminar
-  SW 312: Project Development and Resource Mobilization
-  SW 313: Integrative Seminar in Social Work Practice
-  SW 490: {title: Field Instruction 1 (Agency and Community), kind: field, credits: 6, placement: [Mon, Wed, Fri]}
-  SW 491: {title: Field Instruction 2 (Agency and Community), kind: field, credits: 6, placement: [Mon, Tue, Wed, Thu, Fri]}
 
 programs:
-  BSP:
-    name: Bachelor of Science in Psychology
+  ABPsych:
+    name: Bachelor of Arts in Psychology
     department: Psychology
-    blocks: [A, B]
-    # Years 3 and 4: track courses run once per track group drawn from both blocks.
-    tracks: {3: [C, IO], 4: [C, IO]}
+    blocks: [""]
     curriculum:
       1-1: [PSYC 101, PSYC 160, MATH 180, STS 180, PE 101, CWTS 101, UNI 103, REL 103A]
       1-2: [PSYC 120, PSYC 150, COMM 120, FIL 207, PE 102, CWTS 102, REL 103B]
       2-1: [PSYC 130, PSYC 210, PSYC 220, SOCS 195, PHIL 190, PE 201, REL 203A]
       2-2: [PSYC 230, PSYC 270, PSYC 250, PSYC 260, PHIL 220, PE 202, REL 203B]
-      3-1: [PSYC 240, PSYC 280, PSYC 310, PSYC 320, PSYC 351 @C, PSYC 361 @IO, HIST 201, ARTS 101, REL 303A]
-      3-2: [PSYC 330, PSYC 340, PSYC 352 @C, PSYC 362 @IO, GAD 171, ENGL 302, HIST 220, REL 303B]
-      4-1: [PSYC 410, PSYC 451 @C, PSYC 461 @IO, PSYC 452 @C, PSYC 462 @IO, REL 403]
-      4-2: [PSYC 420, PSYC 453 @C, PSYC 463 @IO, PSYC 490]
+      3-1: [PSYC 240, PSYC 280, PSYC 310, PSYC 320, PSYC 351, HIST 201, ARTS 101, REL 303A]
+      3-2: [PSYC 330, PSYC 340, PSYC 362, GAD 171, ENGL 302, HIST 220, REL 303B]
+      4-1: [PSYC 410, PSYC 451, PSYC 461, REL 403]
+      4-2: [PSYC 420, PSYC 453, PSYC 490]
   ABPS:
-    name: Bachelor of Arts in Political Science (Legal Studies)
+    name: Bachelor of Arts in Political Science
     department: Political Science
-    blocks: [A, B]
+    blocks: [""]
     curriculum:
       1-1: [POLS 101, SOCS 195, COMM 120, PE 101, CWTS 101, UNI 103, REL 103A, FIL 207]
       1-2: [POLS 110, POLS 120, ARTS 101, PE 102, CWTS 102, REL 103B, MATH 180]
@@ -199,7 +165,7 @@ programs:
   BSCrim:
     name: Bachelor of Science in Criminology
     department: Criminology
-    blocks: [A, B]
+    blocks: [""]
     curriculum:
       1-1: [CRIM 101, CLJ 101, CRIM 104, MATH 180, PSYC 160, COMM 120, PE 101, CWTS 101, UNI 103, REL 103A]
       1-2: [CRIM 102, CRIM 103, CLJ 102, CLJ 103, FOR 101, SOCS 195, PE 102, CWTS 102, REL 103B]
@@ -209,19 +175,6 @@ programs:
       3-2: [LEA 105, CDI 106, CDI 107, CA 103, FOR 105, CRIM 108, STS 180, REL 303B]
       4-1: [LEA 106, CDI 108, FOR 106, PHIL 190, ARTS 101, HIST 201, GAD 171, REL 403]
       4-2: [CRIM 490, PHIL 220, ENGL 302, HIST 220]
-  BSSW:
-    name: Bachelor of Science in Social Work
-    department: Social Work
-    blocks: [""]
-    curriculum:
-      1-1: [SW 101, MATH 180, PSYC 160, COMM 120, SOCS 195, PE 101, CWTS 101, UNI 103, REL 103A]
-      1-2: [SW 102, SW 103, SW 104, SW 207, FIL 207, PE 102, CWTS 102, REL 103B]
-      2-1: [SW 201, SW 202, SW 205, PE 201, REL 203A, STS 180]
-      2-2: [SW 203, SW 204, SW 206, SW 303, SW 304, PE 202, REL 203B, MATH 350]
-      3-1: [SW 301, SW 305, SW 306, SW 308, SW 310, PHIL 190, ARTS 101, ENGL 302, REL 303A]
-      3-2: [SW 302, SW 307, SW 309, SW 311, SW 312, PHIL 220, HIST 201, GAD 171, REL 303B]
-      4-1: [SW 490, SW 313, HIST 220, REL 403]
-      4-2: [SW 491]
 
 faculty:
   AD: {name: Dr. Marissa F. Prudencio, rank: Professor I, department: Psychology, designation: Associate Dean, max_lu: 6, prep_cap: 1, course_cap: 1, class_cap: 2, degree: "PhD Social Psychology"}   # teaches at most two 3-unit classes of one course
@@ -244,57 +197,50 @@ faculty:
   R4: {name: Ms. Janine F. Corpuz, rank: Instructor III, department: Criminology, designation: Crime Laboratory Coordinator, degree: "MS Forensic Science; RCrim", specialization: "Criminalistics, photography, ballistics, questioned documents"}
   R5: {name: Mr. Rodrigo P. Salvador, rank: Instructor III, department: Criminology, designation: Faculty, degree: "MS Criminal Justice (Investigation); RCrim", specialization: "Criminal investigation, traffic, fire and arson, drugs"}
   R6: {name: Ms. Marjorie L. Pascual, rank: Instructor II, department: Criminology, designation: Faculty, degree: "MA Psychology; RCrim; RPm", specialization: "Corrections, victimology, therapeutic modalities, lie detection"}
-  W1: {name: Dr. Evangeline P. Soriano, rank: Associate Professor I, department: Social Work, designation: Department Chair, max_lu: 15, degree: "PhD Social Work; RSW", specialization: "Social welfare policy, research, administration"}
-  W2: {name: Ms. Rhea Lyn C. Galang, rank: Assistant Professor I, department: Social Work, designation: Field Instruction Coordinator, degree: "MSW (Clinical); RSW", specialization: "Casework, families, mental health, counseling skills"}
-  W3: {name: Mr. Emmanuel T. Dacanay, rank: Instructor III, department: Social Work, designation: Faculty, degree: "MSW (Community Development); RSW", specialization: "Community organizing, groups, disaster response, projects"}
-  W4: {name: Ms. Charisse M. Lopez, rank: Instructor II, department: Social Work, designation: Faculty, degree: "MSW; RSW; MA Gender Studies", specialization: "Human behavior, gender and development, older persons, ethics"}
 
 loads:
   1:
     P1:
-      - PSYC 220: BSP 2A, BSP 2B
-      - PSYC 351: BSP 3-C
-      - PSYC 451: BSP 4-C
-      - PSYC 461: BSP 4-IO
+      - PSYC 220: ABPsych 2
+      - PSYC 351: ABPsych 3
+      - PSYC 451: ABPsych 4
+      - PSYC 461: ABPsych 4
     P2:
-      - PSYC 280: BSP 3A, BSP 3B
-      - PSYC 310: BSP 3A, BSP 3B
-      - PSYC 452: BSP 4-C
-      - PSYC 160: BSCrim 1A, BSCrim 1B, BSTHM 1A
+      - PSYC 280: ABPsych 3
+      - PSYC 310: ABPsych 3
+      - PSYC 160: BSCrim 1
     P3:
-      - PSYC 101: BSP 1A, BSP 1B
-      - PSYC 240: BSP 3A, BSP 3B
-      - PSYC 361: BSP 3-IO
-      - PSYC 410: BSP 4A, BSP 4B
-      - PSYC 462: BSP 4-IO
+      - PSYC 101: ABPsych 1
+      - PSYC 240: ABPsych 3
+      - PSYC 410: ABPsych 4
     P4:
-      - PSYC 130: BSP 2A, BSP 2B
-      - PSYC 210: BSP 2A, BSP 2B
-      - PSYC 320: BSP 3A, BSP 3B
-      - UNI 103: BSP 1A, BSP 1B
+      - PSYC 130: ABPsych 2
+      - PSYC 210: ABPsych 2
+      - PSYC 320: ABPsych 3
+      - UNI 103: ABPsych 1
     P5:
-      - GAD 171: ABC 3, BSCrim 4A, BSCrim 4B
-      - PSYC 160: BSP 1A, BSP 1B, ABPS 2A, ABPS 2B, BSSW 1
+      - GAD 171: ABC 3, BSCrim 4
+      - PSYC 160: ABPsych 1, ABPS 2
     L1:
-      - LGLS 403: ABPS 4A, ABPS 4B
-      - POLS 210: ABPS 2A, ABPS 2B
-      - UNI 103: ABPS 1A, ABPS 1B
+      - LGLS 403: ABPS 4
+      - POLS 210: ABPS 2
+      - UNI 103: ABPS 1
     L2:
-      - LGLS 201: ABPS 2A, ABPS 2B
-      - LGLS 302: ABPS 3A, ABPS 3B
-      - LGLS 402: ABPS 4A, ABPS 4B
-      - POLS 260: ABPS 3A, ABPS 3B
+      - LGLS 201: ABPS 2
+      - LGLS 302: ABPS 3
+      - LGLS 402: ABPS 4
+      - POLS 260: ABPS 3
     L3:
-      - LGLS 303: ABPS 3A, ABPS 3B
-      - LGLS 404: ABPS 4A, ABPS 4B
-      - POLS 101: ABPS 1A, ABPS 1B
-      - POLS 410: ABPS 4A, ABPS 4B
+      - LGLS 303: ABPS 3
+      - LGLS 404: ABPS 4
+      - POLS 101: ABPS 1
+      - POLS 410: ABPS 4
     L4:
-      - POLS 220: ABPS 2A, ABPS 2B
-      - POLS 250: ABPS 3A, ABPS 3B
-      - SOCS 195: ABPS 1A, ABPS 1B, ABC 2, BSSW 1
+      - POLS 220: ABPS 2
+      - POLS 250: ABPS 3
+      - SOCS 195: ABPS 1, ABC 2
     L5:
-      - SOCS 195: BSP 2A, BSP 2B, BSIT 2A, BSIT 2B, BLIS 2, BSA 1A, BSA 1B, ABPA 1
+      - SOCS 195: ABPsych 2, BSIT 2, BLIS 2, BSA 1
     M1:
       - COMM 101: ABC 1
       - COMM 210: ABC 2
@@ -305,100 +251,79 @@ loads:
       - COMM 112: ABC 2
       - COMM 212: ABC 3
       - COMM 221: ABC 2
-      - COMM 120: ABPS 1A, ABPS 1B, ABC 1
+      - COMM 120: ABPS 1, ABC 1
       - UNI 103: ABC 1
     M4:
       - COMM 310: ABC 3
       - COMM 311: ABC 3
       - COMM 331: ABC 4
       - COMM 340: ABC 4
-      - COMM 120: BSCrim 1A, BSCrim 1B, BSSW 1, ABPA 1
+      - COMM 120: BSCrim 1
     R1:
-      - CRIM 101: BSCrim 1A, BSCrim 1B
-      - CRIM 107: BSCrim 3A, BSCrim 3B
-      - UNI 103: BSCrim 1A, BSCrim 1B
+      - CRIM 101: BSCrim 1
+      - CRIM 107: BSCrim 3
+      - UNI 103: BSCrim 1
     R2:
-      - CLJ 101: BSCrim 1A, BSCrim 1B
-      - CLJ 104: BSCrim 2A, BSCrim 2B
-      - CLJ 105: BSCrim 2A, BSCrim 2B
-      - CLJ 106: BSCrim 3A, BSCrim 3B
+      - CLJ 101: BSCrim 1
+      - CLJ 104: BSCrim 2
+      - CLJ 105: BSCrim 2
+      - CLJ 106: BSCrim 3
     R3:
-      - CRIM 104: BSCrim 1A, BSCrim 1B
-      - LEA 101: BSCrim 2A, BSCrim 2B
-      - LEA 104: BSCrim 3A, BSCrim 3B
-      - LEA 106: BSCrim 4A, BSCrim 4B
+      - CRIM 104: BSCrim 1
+      - LEA 101: BSCrim 2
+      - LEA 104: BSCrim 3
+      - LEA 106: BSCrim 4
     R4:
-      - FOR 102: BSCrim 2A, BSCrim 2B
-      - FOR 106: BSCrim 4A, BSCrim 4B
+      - FOR 102: BSCrim 2
+      - FOR 106: BSCrim 4
     R5:
-      - CDI 101: BSCrim 2A, BSCrim 2B
-      - CDI 104: BSCrim 3A, BSCrim 3B
-      - CDI 108: BSCrim 4A, BSCrim 4B
+      - CDI 101: BSCrim 2
+      - CDI 104: BSCrim 3
+      - CDI 108: BSCrim 4
     R6:
-      - CA 101: BSCrim 2A, BSCrim 2B
-      - CDI 105: BSCrim 3A, BSCrim 3B
-      - FOR 104: BSCrim 3A, BSCrim 3B
-    W1:
-      - SW 101: BSSW 1
-      - SW 201: BSSW 2
-      - SW 301: BSSW 3
-      - SW 308: BSSW 3
-      - UNI 103: BSSW 1
-    W2:
-      - SW 202: BSSW 2
-      - SW 305: BSSW 3
-      - SW 306: BSSW 3
-      - GAD 171: BSIT 4A, BLIS 4, BSA 2B, BSTHM 4A, BSTHM 4B
-    W3:
-      - SW 205: BSSW 2
-      - SW 310: BSSW 3
-      - SW 490: BSSW 4
-      - GAD 171: BSIT 4B, BSA 2A, ABPA 4
-    W4:
-      - SW 313: BSSW 4
-      - PSYC 160: BSIT 2A, BSIT 2B, BSA 2A, BSA 2B, BSBA 1A, BSBA 1B, BSTHM 1B
+      - CA 101: BSCrim 2
+      - CDI 105: BSCrim 3
+      - FOR 104: BSCrim 3
   2:
     P1:
-      - PSYC 250: BSP 2A, BSP 2B
-      - PSYC 352: BSP 3-C
-      - PSYC 453: BSP 4-C
-      - PSYC 463: BSP 4-IO
+      - PSYC 250: ABPsych 2
+      - PSYC 453: ABPsych 4
     P2:
-      - PSYC 120: BSP 1A, BSP 1B
-      - PSYC 330: BSP 3A, BSP 3B
-      - PSYC 420: BSP 4A, BSP 4B
-      - PSYC 160: BLIS 1, ABPA 1
+      - PSYC 120: ABPsych 1
+      - PSYC 330: ABPsych 3
+      - PSYC 420: ABPsych 4
+      - PSYC 160: BLIS 1
     P3:
-      - PSYC 230: BSP 2A, BSP 2B
-      - PSYC 270: BSP 2A, BSP 2B
-      - PSYC 362: BSP 3-IO
-      - PSYC 490: BSP 4A, BSP 4B
+      - PSYC 230: ABPsych 2
+      - PSYC 270: ABPsych 2
+      - PSYC 362: ABPsych 3
+      - PSYC 490: ABPsych 4
     P4:
-      - PSYC 150: BSP 1A, BSP 1B
-      - PSYC 260: BSP 2A, BSP 2B
-      - PSYC 340: BSP 3A, BSP 3B
+      - PSYC 150: ABPsych 1
+      - PSYC 260: ABPsych 2
+      - PSYC 340: ABPsych 3
     P5:
-      - GAD 171: BSP 3A, BSP 3B, ABPS 3A, ABPS 3B, BSSW 3, BSBA 2A, BSBA 2B
+      - GAD 171: ABPsych 3, ABPS 3, BSBA 2
       - PSYC 160: ABC 1
     L1:
-      - POLS 120: ABPS 1A, ABPS 1B
-      - POLS 490: ABPS 4A, ABPS 4B
+      - POLS 120: ABPS 1
+      - POLS 490: ABPS 4
     L2:
-      - LGLS 202: ABPS 2A, ABPS 2B
-      - LGLS 301: ABPS 2A, ABPS 2B
-      - LGLS 401: ABPS 3A, ABPS 3B
+      - LGLS 202: ABPS 2
+      - LGLS 301: ABPS 2
+      - LGLS 401: ABPS 3
     L3:
-      - LGLS 304: ABPS 3A, ABPS 3B
-      - POLS 110: ABPS 1A, ABPS 1B
-      - POLS 420: ABPS 4A, ABPS 4B
+      - LGLS 304: ABPS 3
+      - POLS 110: ABPS 1
+      - POLS 420: ABPS 4
     L4:
-      - POLS 230: ABPS 2A, ABPS 2B
-      - POLS 320: ABPS 3A, ABPS 3B
-      - SOCS 195: BSCrim 1A, BSCrim 1B
+      - POLS 230: ABPS 2
+      - POLS 320: ABPS 3
+      - SOCS 195: BSCrim 1
     L5:
-      - POLS 240: ABPS 2A, ABPS 2B
-      - POLS 310: ABPS 3A, ABPS 3B
-      - SOCS 195: BSBA 1A, BSBA 1B, BSTHM 1A, BSTHM 1B
+      - POLS 240: ABPS 2
+      - POLS 310: ABPS 3
+      - SOCS 195: BSBA 1
     M1:
       - COMM 213: ABC 2
       - COMM 230: ABC 2
@@ -409,53 +334,34 @@ loads:
       - COMM 211: ABC 2
       - COMM 320: ABC 3
       - COMM 420: ABC 4
-      - COMM 120: BSP 1A, BSP 1B
+      - COMM 120: ABPsych 1
     M4:
       - COMM 111: ABC 1
       - COMM 312: ABC 3
       - COMM 321: ABC 3
       - COMM 490: ABC 4
-      - COMM 120: BSA 1A, BSA 1B, BSBA 1A, BSTHM 1A
+      - COMM 120: BSA 1, BSBA 1
     R1:
-      - CRIM 102: BSCrim 1A, BSCrim 1B
-      - CRIM 108: BSCrim 3A, BSCrim 3B
+      - CRIM 102: BSCrim 1
+      - CRIM 108: BSCrim 3
     R2:
-      - CLJ 102: BSCrim 1A, BSCrim 1B
-      - CLJ 103: BSCrim 1A, BSCrim 1B
-      - FOR 103: BSCrim 2A, BSCrim 2B
+      - CLJ 102: BSCrim 1
+      - CLJ 103: BSCrim 1
+      - FOR 103: BSCrim 2
     R3:
-      - CRIM 490: BSCrim 4A, BSCrim 4B
-      - LEA 103: BSCrim 2A, BSCrim 2B
-      - LEA 105: BSCrim 3A, BSCrim 3B
+      - CRIM 490: BSCrim 4
+      - LEA 103: BSCrim 2
+      - LEA 105: BSCrim 3
     R4:
-      - FOR 101: BSCrim 1A, BSCrim 1B
-      - FOR 105: BSCrim 3A, BSCrim 3B
+      - FOR 101: BSCrim 1
+      - FOR 105: BSCrim 3
     R5:
-      - CDI 102: BSCrim 2A, BSCrim 2B
-      - CDI 103: BSCrim 2A, BSCrim 2B
-      - CDI 106: BSCrim 3A, BSCrim 3B
-      - CDI 107: BSCrim 3A, BSCrim 3B
+      - CDI 102: BSCrim 2
+      - CDI 103: BSCrim 2
+      - CDI 106: BSCrim 3
+      - CDI 107: BSCrim 3
     R6:
-      - CA 102: BSCrim 2A, BSCrim 2B
-      - CA 103: BSCrim 3A, BSCrim 3B
-      - CRIM 103: BSCrim 1A, BSCrim 1B
-      - CRIM 105: BSCrim 2A, BSCrim 2B
-    W1:
-      - SW 103: BSSW 1
-      - SW 104: BSSW 1
-      - SW 302: BSSW 3
-      - SW 304: BSSW 2
-    W2:
-      - SW 203: BSSW 2
-      - SW 206: BSSW 2
-      - SW 311: BSSW 3
-      - SW 491: BSSW 4
-    W3:
-      - SW 204: BSSW 2
-      - SW 303: BSSW 2
-      - SW 307: BSSW 3
-      - SW 312: BSSW 3
-    W4:
-      - SW 102: BSSW 1
-      - SW 207: BSSW 1
-      - SW 309: BSSW 3
+      - CA 102: BSCrim 2
+      - CA 103: BSCrim 3
+      - CRIM 103: BSCrim 1
+      - CRIM 105: BSCrim 2

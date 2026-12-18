@@ -4,20 +4,20 @@
 # Departments housed in each building. Classes are placed in their
 # department's building when possible.
 buildings:
-  DIW: {name: Diwa Hall, college: CSBS, departments: [Psychology, Social Work]}
+  DIW: {name: Diwa Hall, college: CSBS, departments: [Psychology]}
   MAL: {name: Malaya Hall, college: CSBS, departments: [Political Science, Communication]}
   KAT: {name: Katarungan Hall, college: CSBS, departments: [Criminology]}
   SIN: {name: Sinag Hall, college: CILS, departments: [Information Technology]}
   LIW: {name: Liwanag Hall, college: CILS, departments: [Library and Information Science]}
   LIN: {name: Lingkod Hall, college: CILS, departments: [General Education, Religious Education]}
   SIP: {name: Sipag Hall, college: CBAPA, departments: [Accountancy]}
-  TIY: {name: Tiyaga Hall, college: CBAPA, departments: [Business Administration, Public Administration]}
-  YAM: {name: Yaman Hall, college: CBAPA, departments: [Tourism and Hospitality Management]}
+  TIY: {name: Tiyaga Hall, college: CBAPA, departments: [Business Administration]}
+  YAM: {name: Yaman Hall, college: CBAPA, departments: [Business Administration]}
   DUN: {name: Dunong Hall, college: COE, departments: [Secondary Education]}
   GAB: {name: Gabay Hall, college: COE, departments: [Elementary Education]}
   TAN: {name: Tanglaw Hall, college: COE, departments: [Secondary Education]}
 
-# Each college's classrooms (45 seats). A section's classes, including its
+# Each college's classrooms (50 seats, the largest a block section may be). A section's classes, including its
 # GE classes, use its own college's classrooms. 54 classrooms in all.
 classrooms:
   CSBS: [DIW 201, DIW 202, DIW 203, DIW 204, DIW 301, DIW 302, DIW 303, DIW 304,
@@ -53,11 +53,6 @@ labs:
   cisc_computer_lab: {rooms: [SIN 108, SIN 201, SIN 301]}   # SIN 108 is the networking laboratory
   lib_tech_lab: {rooms: [LIW 104]}
   cbe_computer_lab: {rooms: [SIP 204], blocks: [LB, LD, LF, LG]}
-  kitchen: {rooms: [YAM 104], blocks: [LA, LC]}
-  bar_lab: {rooms: [YAM 106], blocks: [LA, LC]}
-  mock_hotel: {rooms: [YAM 201]}
-  front_office_lab: {rooms: [YAM 202]}
-  travel_lab: {rooms: [YAM 301]}
   edtech_lab: {rooms: [GAB 203], blocks: [LE, LG]}
   crime_photo_lab: {rooms: [KAT 201], blocks: [LA, LC, LE, LG]}
   crime_dactyloscopy_lab: {rooms: [KAT 202], blocks: [LA, LC, LE, LG]}
@@ -88,15 +83,6 @@ faculty_offices:
   CBAPA-B4: TIY 104-W03
   CBAPA-B5: TIY 104-W04
   CBAPA-B6: TIY 104-W05
-  CBAPA-D1: TIY 102
-  CBAPA-D2: TIY 104-W06
-  CBAPA-D3: TIY 104-W07
-  CBAPA-D4: TIY 104-W08
-  CBAPA-H1: YAM 101
-  CBAPA-H2: YAM 102-W01
-  CBAPA-H3: YAM 102-W02
-  CBAPA-H4: YAM 102-W03
-  CBAPA-H5: YAM 102-W04
   CILS-AD: SIN 101
   CILS-B1: LIW 101
   CILS-B3: LIW 102-W01
@@ -113,7 +99,6 @@ faculty_offices:
   COE-E3: GAB 102-W02
   COE-E4: GAB 102-W03
   COE-S1: DUN 104
-  COE-S10: TAN 101-W02
   COE-S11: TAN 101-W03
   COE-S12: TAN 101-W04
   COE-S13: TAN 101-W05
@@ -148,10 +133,6 @@ faculty_offices:
   CSBS-R4: KAT 103-W03
   CSBS-R5: KAT 103-W04
   CSBS-R6: KAT 103-W05
-  CSBS-W1: DIW 105
-  CSBS-W2: DIW 107-W05
-  CSBS-W3: DIW 107-W06
-  CSBS-W4: DIW 107-W07
   GE-G1: LIN 101
   GE-G10: LIN 105-W03
   GE-G11: LIN 105-W04

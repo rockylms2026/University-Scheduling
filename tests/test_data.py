@@ -13,11 +13,11 @@ def test_no_data_errors():
 
 
 def test_counts():
-    assert len(UNI.faculty) == 96             # CSBS 24, CILS 10, CBAPA 21, COE 21 (each with its Associate Dean), GE 14, RE 6
+    assert len(UNI.faculty) == 82             # CSBS 20, CILS 10, CBAPA 12, COE 20 (each with its Associate Dean), GE 14, RE 6
     ads = [f for f in UNI.faculty.values() if f.designation == "Associate Dean"]
     assert len(ads) == 4 and all(f.max_lu == 6 and f.class_cap == 2 and f.course_cap == 1 and f.prep_cap == 1 for f in ads)
     assert not any("GE Handler" in f.designation or "GE handler" in f.designation for f in UNI.faculty.values())
-    assert len(UNI.programs) == 16
+    assert len(UNI.programs) == 12
     assert {p.college for p in UNI.programs.values()} == {"CSBS", "CILS", "CBAPA", "COE"}
     # Campus Space Plan (final): 54 classrooms, 17 + 6 + 15 + 13 plus 3 shared overflow rooms
     rooms = {c: len(UNI.campus.pool(f"classrooms:{c}")) for c in ("CSBS", "CILS", "CBAPA", "COE")}
@@ -29,12 +29,12 @@ def test_counts():
 
 
 def test_loads_match_plan_summaries():
-    # (faculty, semester) -> LU from the plans' load summary tables
+    # (faculty, semester) -> LU. The plans' loads, kept for the one section per year level that remains
+    # (December 2026: Section B, track and major groups, and the removed programs dropped).
     expected = {
-        ("CSBS-P5", 1): 24, ("CSBS-L4", 1): 24, ("CILS-T3", 1): 24, ("CILS-B4", 2): 18,
-        ("CBAPA-B4", 1): 17, ("CBAPA-H4", 2): 22, ("CBAPA-D2", 1): 7, ("CSBS-W4", 2): 9,
-        ("COE-S13", 1): 24, ("COE-S4", 1): 18,   # 22 in the plan, which counts SEE 403 (TTL 2) as a 5-LU lab; here it is a lecture
-        ("GE-G13", 1): 24, ("GE-G19", 2): 21,
+        ("CSBS-P5", 1): 12, ("CSBS-L4", 1): 12, ("CILS-T3", 1): 13, ("CILS-B4", 2): 18,
+        ("CBAPA-B4", 1): 1, ("COE-S13", 1): 12, ("COE-S4", 1): 15,   # SEE 403 (TTL 2) counts as a lecture
+        ("GE-G13", 1): 16, ("GE-G19", 2): 15,
     }
     for (key, sem), lu in expected.items():
         assert faculty_load_summary(UNI, sem)[key]["lu"] == lu, key
@@ -49,11 +49,15 @@ def test_time_frame_patterns():
             assert end <= lunch[0] or start >= lunch[1], o.label
 
 
-def test_bsba_major_groups_conflict_with_both_blocks():
-    fm = UNI.sections["BSBA 3-FM"].subcohorts
-    assert fm & UNI.sections["BSBA 3A"].subcohorts
-    assert fm & UNI.sections["BSBA 3B"].subcohorts
-    assert not fm & UNI.sections["BSBA 3-MKT"].subcohorts
+def test_one_section_per_year_level():
+    """December 2026: every program runs one block section a year, with no track or major groups."""
+    assert len(UNI.sections) == 4 * len(UNI.programs)
+    assert not any(s.track for s in UNI.sections.values())
+    assert all(b == [""] for p in UNI.programs.values() for b in p.blocks.values())
+    assert {"BSBA 3", "ABPsych 3", "BSEd-F 4"} <= set(UNI.sections)
+    # Finance is the only BSBA major: its courses are part of the curriculum
+    assert "FM 301" in [c for c, _ in UNI.programs["BSBA"].curriculum[(3, 1)]]
+    assert not any(c.startswith(("MKT ", "BAN ")) for c in UNI.courses)
 
 
 def test_every_class_has_meetings():
@@ -101,13 +105,12 @@ def test_religion_and_one_section_programs():
             y, s = map(int, key.split("-"))
             assert code in [c for c, _ in p.curriculum[(y, s)]], (p.code, code)
     assert UNI.courses["REL 403"].kind == "double" and UNI.courses["REL 103A"].kind == "uni"
-    for code in ("ABC", "BLIS", "BSSW", "ABPA"):
-        assert all(b == [""] for b in UNI.programs[code].blocks.values()), code
     assert "ABC 2" in UNI.sections and "ABC 2A" not in UNI.sections
-    for closed in ("BSCS", "ABEcon", "BSEntrep"):
+    for closed in ("BSCS", "ABEcon", "BSEntrep", "BSTHM", "ABPA", "BSSW", "BSEd-SS", "BSP"):
         assert closed not in UNI.programs
-    # BS Psychology: A and B every year; track groups 3-C and 3-IO in Years 3 and 4
-    assert {"BSP 3A", "BSP 3B", "BSP 3-C", "BSP 3-IO"} <= set(UNI.sections)
+    assert UNI.programs["ABPsych"].name == "Bachelor of Arts in Psychology"
+    assert UNI.programs["ABPS"].name == "Bachelor of Arts in Political Science"
+    assert sorted(p for p in UNI.programs if p.startswith("BSEd")) == ["BSEd-E", "BSEd-F", "BSEd-M"]
     # MATH 350 is taught by Secondary Education and is not in the Education curricula
     assert UNI.courses["MATH 350"].housed_by == "Dept. of Secondary Education (COE)"
     assert not any(c == "MATH 350" for p in UNI.programs.values() if p.college == "COE" for v in p.curriculum.values() for c, _ in v)
@@ -117,4 +120,4 @@ def test_religion_and_one_section_programs():
     re = [f for f in UNI.faculty.values() if f.department == "Religious Education"]
     assert len(re) == 6 and UNI.faculty["RE-RE1"].max_lu == 15
     # class ids come from the semester, course and section, so they survive curriculum changes
-    assert UNI.classes[1][0].id.startswith("S1-") and any(k.id == "S1-REL403-BSP4A" for k in UNI.classes[1])
+    assert UNI.classes[1][0].id.startswith("S1-") and any(k.id == "S1-REL403-ABPsych4" for k in UNI.classes[1])

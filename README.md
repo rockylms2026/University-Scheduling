@@ -6,8 +6,7 @@
 page published on claude.ai where the registrar schedules every class by
 hand: College > Programs (Sections, Teachers, Courses) or Rooms. For each
 class it lists every time the University Class Time Frame allows and checks,
-as you choose, the section's students (including BSBA major groups and BSP
-tracks), the teacher's other classes and daily hours, room bookings,
+as you choose, the section's students, the teacher's other classes and daily hours, room bookings,
 practicum placement days, lab-room blocks, and teaching loads. It shows which
 teachers and rooms are free at that time. Bookings are saved in the page's
 shared database, so everyone with access sees the same timetable.
@@ -28,9 +27,9 @@ All of it is transcribed into editable YAML files under `data/`.
 
 Hard rules (never broken; re-checked independently after every solve):
 
-- No student group, teacher, or room is in two places at once. BSBA major
-  groups (FM, MKT, BAN) and BS Psychology tracks are handled so that a
-  student's block classes and major classes never collide.
+- No student group, teacher, or room is in two places at once. Every program
+  runs one block section of up to 50 students per year level (December 2026),
+  so a section's classes never collide.
 - Lectures meet MWF in one period (M1–M8) or TTh in one period (T1–T5);
   lab courses meet as two MWF lecture periods plus one 3-hour lab block
   (LA–LG); PE is MWF; UNI 103 is one MWF period; CWTS is Saturday 8–11.

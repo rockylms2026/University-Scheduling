@@ -38,16 +38,17 @@ def cls(where):
     return one(f"select id from classes where {where} order by id limit 1")
 
 
-BSP = "program = 'BSP'"
+BSP = "program = 'ABPsych'"
 psy_major = cls(f"{BSP} and not is_ge")
 eco_major = cls("department = 'Communication' and not is_ge")
 cisc_major = cls("college = 'CILS' and not is_ge")
 own_ge = cls(f"{BSP} and course = 'PSYC 160'")                       # Psychology may teach it
 gedept = cls(f"{BSP} and course = 'PE 101'")                         # GE Department
-sw_own = cls("department = 'Social Work' and course = 'PSYC 160'")   # Social Work may teach it too
+sed_own = cls("department = 'Secondary Education' and course = 'PSYC 160'")   # Secondary Education may teach it too
 crim_psyc = cls("department = 'Criminology' and course = 'PSYC 160'")
 entrep_gad = cls("department = 'Accountancy' and course = 'GAD 171'")
-sw_teacher = one("select key from faculty where department = 'Social Work' order by key limit 1")
+sed_teacher = one("select key from faculty where department = 'Secondary Education' order by key limit 1 offset 2")
+eed_teacher = one("select key from faculty where department = 'Elementary Education' order by key limit 1 offset 1")
 psy_teacher = one("select key from faculty where department = 'Psychology' order by key limit 1")
 eco_teacher = one("select key from faculty where department = 'Communication' order by key limit 1")
 
@@ -55,7 +56,9 @@ ADMIN = "agbayanispencer@gmail.com"
 psql("""insert into staff (email, full_name, role, college, department) values
   ('chair.psy@u.edu','Chair Psychology','chair','CSBS','Psychology'),
   ('chair.eco@u.edu','Chair Communication','chair','CSBS','Communication'),
-  ('chair.sw@u.edu','Chair Social Work','chair','CSBS','Social Work'),
+  ('chair.sed@u.edu','Chair Secondary Education','chair','COE','Secondary Education'),
+  ('chair.eed@u.edu','Chair Elementary Education','chair','COE','Elementary Education'),
+  ('adean.coe@u.edu','Assoc Dean COE','associate_dean','COE',null),
   ('chair.crim@u.edu','Chair Criminology','chair','CSBS','Criminology'),
   ('chair.entrep@u.edu','Chair Accountancy','chair','CBAPA','Accountancy'),
   ('adean.cbapa@u.edu','Assoc Dean CBAPA','associate_dean','CBAPA',null),
@@ -65,8 +68,8 @@ psql("""insert into staff (email, full_name, role, college, department) values
   ('re@u.edu','Religious Education Coordinator','re_coordinator',null,null),
   ('dean@u.edu','Dean','dean',null,null) on conflict do nothing;
   update settings set ge_open=false where id=1;
-  delete from bookings where class_id in (select id from classes where department in ('Psychology','Social Work','Criminology','Accountancy'));
-  delete from teacher_changes where class_id in (select id from classes where department in ('Psychology','Social Work','Criminology','Accountancy'));
+  delete from bookings where class_id in (select id from classes where department in ('Psychology','Secondary Education','Elementary Education','Criminology','Accountancy'));
+  delete from teacher_changes where class_id in (select id from classes where department in ('Psychology','Secondary Education','Elementary Education','Criminology','Accountancy'));
   delete from bookings where class_id in (select id from classes where house_dept = 'Religious Education');
   delete from teacher_changes where class_id in (select id from classes where house_dept = 'Religious Education');
   delete from ge_requests; delete from ge_decisions; delete from submissions;""")
@@ -93,9 +96,10 @@ expect("unknown account cannot book", False, bk(psy_major), "stranger@x.com")
 expect("cannot read reference data without a role", True, "select count(*) from faculty", "stranger@x.com", contains="0")
 
 # Teaching lists and kinds
-expect("Social Work may teach PSYC 160 and GAD 171", True, "select may_teach('PSYC 160','Social Work') and may_teach('GAD 171','Social Work')", ADMIN, contains="t")
+expect("Secondary Education may teach PSYC 160, Elementary Education GAD 171", True,
+       "select may_teach('PSYC 160','Secondary Education') and may_teach('GAD 171','Elementary Education')", ADMIN, contains="t")
 expect("kinds are right", True,
-       f"select class_kind('{psy_major}')||' '||class_kind('{own_ge}')||' '||class_kind('{sw_own}')||' '||class_kind('{crim_psyc}')||' '||class_kind('{gedept}')",
+       f"select class_kind('{psy_major}')||' '||class_kind('{own_ge}')||' '||class_kind('{sed_own}')||' '||class_kind('{crim_psyc}')||' '||class_kind('{gedept}')",
        ADMIN, contains="major own own borrowed gedept")
 expect("chair cannot change the teaching lists", True,
        "update ge_teachers set allowed = false where course = 'PSYC 160'; select count(*) from ge_teachers where not allowed", "chair.psy@u.edu", contains="0")
@@ -109,9 +113,9 @@ expect("stamp records who booked", True, f"select updated_by from bookings where
 
 # Own GE: a department that may teach the course, for its own sections
 expect("Psychology books its own PSYC 160", True, bk(own_ge, "M2 MWF") + "; " + tc(own_ge, psy_teacher), "chair.psy@u.edu")
-expect("Social Work books PSYC 160 for its own sections", True, bk(sw_own, "M1 MWF") + "; " + tc(sw_own, sw_teacher), "chair.sw@u.edu")
-expect("own GE needs no approval", True, f"select needs_approval('{sw_own}')", ADMIN, contains="f")
-expect("Psychology chair cannot book Social Work sections", False, bk(sw_own, "M2 MWF"), "chair.psy@u.edu")
+expect("Secondary Education books PSYC 160 for its own sections", True, bk(sed_own, "M1 MWF") + "; " + tc(sed_own, sed_teacher), "chair.sed@u.edu")
+expect("own GE needs no approval", True, f"select needs_approval('{sed_own}')", ADMIN, contains="f")
+expect("Psychology chair cannot book Secondary Education sections", False, bk(sed_own, "M2 MWF"), "chair.psy@u.edu")
 
 # Borrowing: Criminology cannot teach PSYC 160, so it books it with an instructor of a submitted department
 def bb(cid, d, t, pat="T1 TTh"):
@@ -119,50 +123,54 @@ def bb(cid, d, t, pat="T1 TTh"):
 
 
 expect("a borrowed class cannot be booked without an instructor", False, bk(crim_psyc, "T1 TTh"), "chair.crim@u.edu")
-expect("Criminology must book its own GE classes first", False, bb(crim_psyc, "Social Work", sw_teacher), "chair.crim@u.edu")
+expect("Criminology must book its own GE classes first", False, bb(crim_psyc, "Psychology", psy_teacher), "chair.crim@u.edu")
 expect("Criminology books its own GE classes", True, book_own_ge("Criminology") + "; select own_ge_left('Criminology')", "chair.crim@u.edu", contains="0")
-expect("cannot book from a department that does not teach it", False, bb(crim_psyc, "Accountancy", sw_teacher), "chair.crim@u.edu")
-expect("cannot book from Social Work before it submits", False, bb(crim_psyc, "Social Work", sw_teacher), "chair.crim@u.edu", contains="not submitted")
-expect("Social Work books its own GE classes", True, book_own_ge("Social Work") + "; select own_ge_left('Social Work')", "chair.sw@u.edu", contains="0")
-psql("insert into submissions (department, college, complete) values ('Social Work','CSBS',true), ('Psychology','CSBS',true) on conflict do nothing")
-expect("cannot book without naming an instructor", False, bb(crim_psyc, "Social Work", None), "chair.crim@u.edu")
-expect("cannot name an instructor of another department", False, bb(crim_psyc, "Social Work", psy_teacher), "chair.crim@u.edu")
-expect("Criminology books PSYC 160 with a Social Work instructor", True,
-       bb(crim_psyc, "Social Work", sw_teacher) + f"; select class_teacher('{crim_psyc}')||' '||class_schedule('{crim_psyc}')", "chair.crim@u.edu", contains=f"{sw_teacher} Lec:T1 TTh")
+expect("cannot book from a department that does not teach it", False, bb(crim_psyc, "Accountancy", psy_teacher), "chair.crim@u.edu")
+expect("cannot book from Psychology before it submits", False, bb(crim_psyc, "Psychology", psy_teacher), "chair.crim@u.edu", contains="not submitted")
+expect("Psychology books its own GE classes", True, book_own_ge("Psychology") + "; select own_ge_left('Psychology')", "chair.psy@u.edu", contains="0")
+psql("insert into submissions (department, college, complete) values ('Psychology','CSBS',true) on conflict do nothing")
+expect("cannot book without naming an instructor", False, bb(crim_psyc, "Psychology", None), "chair.crim@u.edu")
+expect("cannot name an instructor of another department", False, bb(crim_psyc, "Psychology", sed_teacher), "chair.crim@u.edu")
+expect("Criminology books PSYC 160 with a Psychology instructor", True,
+       bb(crim_psyc, "Psychology", psy_teacher) + f"; select class_teacher('{crim_psyc}')||' '||class_schedule('{crim_psyc}')", "chair.crim@u.edu", contains=f"{psy_teacher} Lec:T1 TTh")
 expect("the instructor is held while it waits", True, f"select needs_approval('{crim_psyc}') and class_teacher('{crim_psyc}') is not null", ADMIN, contains="t")
-expect("Criminology cannot change its teacher directly", False, tc(crim_psyc, sw_teacher), "chair.crim@u.edu")
-expect("Psychology chair cannot answer for Social Work", False, f"select decide_ge('{crim_psyc}','approve')", "chair.psy@u.edu")
+expect("Criminology cannot change its teacher directly", False, tc(crim_psyc, psy_teacher), "chair.crim@u.edu")
+expect("Secondary Education chair cannot answer for Psychology", False, f"select decide_ge('{crim_psyc}','approve')", "chair.sed@u.edu")
 expect("CSBS associate dean is not the one to answer (same college)", False, f"select decide_ge('{crim_psyc}','approve')", "adean.css@u.edu")
-expect("Social Work cannot swap in a Psychology teacher", False, f"select decide_ge('{crim_psyc}','approve',null,'{psy_teacher}')", "chair.sw@u.edu")
-expect("Social Work chair approves", True,
+expect("Psychology cannot swap in a Secondary Education teacher", False, f"select decide_ge('{crim_psyc}','approve',null,'{sed_teacher}')", "chair.psy@u.edu")
+expect("Psychology chair approves", True,
        f"select decide_ge('{crim_psyc}','approve'); select class_teacher('{crim_psyc}')||' '||approved_by from ge_decisions where class_id='{crim_psyc}'",
-       "chair.sw@u.edu", contains=f"{sw_teacher} chair.sw@u.edu")
-expect("Criminology books a new time", True, bb(crim_psyc, "Social Work", sw_teacher, "T2 TTh"), "chair.crim@u.edu")
-expect("Social Work rejects it with a reason", True, f"select decide_ge('{crim_psyc}','reject','Thesis defense then')", "chair.sw@u.edu", contains="rejected")
+       "chair.psy@u.edu", contains=f"{psy_teacher} chair.psy@u.edu")
+expect("Criminology books a new time", True, bb(crim_psyc, "Psychology", psy_teacher, "T2 TTh"), "chair.crim@u.edu")
+expect("Psychology rejects it with a reason", True, f"select decide_ge('{crim_psyc}','reject','Thesis defense then')", "chair.psy@u.edu", contains="rejected")
 expect("the rejection released the booking and the instructor", True,
        f"select (select count(*) from bookings where class_id='{crim_psyc}')||' '||coalesce(class_teacher('{crim_psyc}'),'none')||' '||(select note from ge_decisions where class_id='{crim_psyc}')",
        ADMIN, contains="0 none Thesis defense then")
-psql(book_own_ge("Psychology"))
-expect("Criminology books a Psychology instructor instead", True, bb(crim_psyc, "Psychology", psy_teacher), "chair.crim@u.edu", contains="booked")
-expect("the Psychology chair answers (same college)", True, f"select can_decide('{crim_psyc}')", "chair.psy@u.edu", contains="t")
-expect("the CSBS associate dean does not (same college)", True, f"select can_decide('{crim_psyc}')", "adean.css@u.edu", contains="f")
+# Another college lends: Secondary Education (COE) answers through the COE associate dean
+psql(book_own_ge("Secondary Education"))
+psql("insert into submissions (department, college, complete) values ('Secondary Education','COE',true) on conflict do nothing")
+expect("Criminology books a Secondary Education instructor instead", True, bb(crim_psyc, "Secondary Education", sed_teacher), "chair.crim@u.edu", contains="booked")
+expect("the COE associate dean answers (another college)", True, f"select can_decide('{crim_psyc}')", "adean.coe@u.edu", contains="t")
+expect("the Secondary Education chair does not (another college)", True, f"select can_decide('{crim_psyc}')", "chair.sed@u.edu", contains="f")
 expect("Criminology releases it", True, f"select unbook_borrowed('{crim_psyc}'); select count(*) from bookings where class_id='{crim_psyc}'", "chair.crim@u.edu", contains="0")
 expect("Criminology asks for an instructor without booking", True,
        f"select ask_instructor('{crim_psyc}','Psychology','Nobody free at our times'); select department from instructor_requests where class_id='{crim_psyc}'", "chair.crim@u.edu", contains="Psychology")
 expect("the Psychology chair closes it", True, f"select close_instructor_request('{crim_psyc}')", "chair.psy@u.edu", contains="closed")
 expect("another chair cannot close requests", False, f"select ask_instructor('{crim_psyc}','Psychology'); select close_instructor_request('{crim_psyc}')", "chair.eco@u.edu")
 
-# Another college: Accountancy (CBAPA) books a Social Work (CSBS) instructor for GAD 171
+# Another college: Accountancy (CBAPA) books an Elementary Education (COE) instructor for GAD 171
 psql(book_own_ge("Accountancy"))
-expect("Accountancy books a Social Work instructor", True, bb(entrep_gad, "Social Work", sw_teacher, "T3 TTh"), "chair.entrep@u.edu", contains="booked")
-expect("the CSBS associate dean answers", True, f"select can_decide('{entrep_gad}')", "adean.css@u.edu", contains="t")
-expect("the Social Work chair does not", True, f"select can_decide('{entrep_gad}')", "chair.sw@u.edu", contains="f")
+psql(book_own_ge("Elementary Education"))
+psql("insert into submissions (department, college, complete) values ('Elementary Education','COE',true) on conflict do nothing")
+expect("Accountancy books an Elementary Education instructor", True, bb(entrep_gad, "Elementary Education", eed_teacher, "T3 TTh"), "chair.entrep@u.edu", contains="booked")
+expect("the COE associate dean answers", True, f"select can_decide('{entrep_gad}')", "adean.coe@u.edu", contains="t")
+expect("the Elementary Education chair does not", True, f"select can_decide('{entrep_gad}')", "chair.eed@u.edu", contains="f")
 expect("requests cannot be written directly", False, f"insert into ge_requests (class_id, department, college) values ('{entrep_gad}','Psychology','CSBS')", "chair.entrep@u.edu")
-expect("answers cannot be written directly", False, "update ge_decisions set approved_by='me'", "chair.sw@u.edu")
+expect("answers cannot be written directly", False, "update ge_decisions set approved_by='me'", "chair.eed@u.edu")
 
 # The registrar edits the teaching lists
 expect("registrar removes a department from a list", True,
-       "update ge_teachers set allowed = false where course = 'GAD 171' and department = 'Social Work'; select may_teach('GAD 171','Social Work')", ADMIN, contains="f")
+       "update ge_teachers set allowed = false where course = 'GAD 171' and department = 'Elementary Education'; select may_teach('GAD 171','Elementary Education')", ADMIN, contains="f")
 psql("update ge_teachers set allowed = true")
 
 # Submitting a department schedule
@@ -180,13 +188,13 @@ expect("associate dean cannot book other college", False, bk(cisc_major), "adean
 pols_phil = cls("course = 'PHIL 190' and department = 'Political Science'")
 psy_phil = cls("course = 'PHIL 190' and department = 'Psychology'")
 expect("PHIL 190 of AB Political Science is its own class", True, f"select class_kind('{pols_phil}')", ADMIN, contains="own")
-expect("PHIL 190 of BS Psychology stays with the GE Department", True, f"select class_kind('{psy_phil}')", ADMIN, contains="gedept")
+expect("PHIL 190 of AB Psychology stays with the GE Department", True, f"select class_kind('{psy_phil}')", ADMIN, contains="gedept")
 psql("insert into staff (email, full_name, role, college, department) values ('chair.pols@u.edu','Chair Political Science','chair','CSBS','Political Science') on conflict do nothing")
 expect("Political Science chair books its PHIL 190 before GE opens", True, bk(pols_phil, "M5 MWF"), "chair.pols@u.edu")
 expect("GE Coordinator cannot book the Political Science PHIL 190", False, bk(pols_phil, "M6 MWF"), "ge@u.edu")
-expect("Political Science chair cannot book PHIL 190 of BS Psychology", False, bk(psy_phil, "M5 MWF"), "chair.pols@u.edu")
+expect("Political Science chair cannot book PHIL 190 of AB Psychology", False, bk(psy_phil, "M5 MWF"), "chair.pols@u.edu")
 psql(f"delete from bookings where class_id = '{pols_phil}'")
-rel = cls("course = 'REL 103A' and section = 'BSP 1A'")
+rel = cls("course = 'REL 103A' and section = 'ABPsych 1'")
 expect("REL 103A is a Religious Education class", True, f"select class_kind('{rel}')", ADMIN, contains="reldept")
 expect("Religious Education Coordinator blocked until opened", False, bk(rel), "re@u.edu")
 expect("GE Coordinator blocked until opened", False, bk(gedept), "ge@u.edu")
@@ -260,7 +268,7 @@ expect("teacher cannot type a specialization", True,
        f"with u as (update faculty set specialization = 'X' where key = '{psy_fac}' returning 1) select count(*) from u", "teacher.psy@u.edu", contains="0")
 expect("a chair can also be linked to a faculty record", True,
        f"update staff set faculty_key = '{other_fac}' where email = 'chair.eco@u.edu' returning faculty_key", ADMIN, contains=other_fac)
-expect("the setup version is recorded", True, "select schema_version >= 1 from settings", contains="t")
+expect("the setup version is recorded", True, "select schema_version >= 2 from settings", contains="t")
 
 print(f"\n{len(failures)} failed" if failures else "\nAll access rules behave as intended.")
 sys.exit(1 if failures else 0)

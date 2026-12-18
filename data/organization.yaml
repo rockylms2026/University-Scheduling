@@ -97,9 +97,6 @@ colleges:
     - title: College Secretary
       name: Ms. Cristy M. Alonzo
       email: cristya
-    - title: Hospitality Laboratory Supervisor
-      name: Mr. Edgar L. Rivas
-      email: edgarr
   COE:
     associate_dean:
       faculty: COE-AD
@@ -288,15 +285,6 @@ faculty_emails:
   CBAPA-B4: adrianr
   CBAPA-B5: josephiner
   CBAPA-B6: francisg
-  CBAPA-D1: reynaldov
-  CBAPA-D2: lornaf
-  CBAPA-D3: joelm
-  CBAPA-D4: kristiner
-  CBAPA-H1: mariloup
-  CBAPA-H2: paolog
-  CBAPA-H3: trishas
-  CBAPA-H4: lorenzob
-  CBAPA-H5: jasmins
   CILS-AD: doloresc
   CILS-B1: evelynl
   CILS-B3: paulineg
@@ -313,7 +301,6 @@ faculty_emails:
   COE-E3: virgilioq
   COE-E4: josefinao
   COE-S1: teresae
-  COE-S10: divinam
   COE-S11: amadon
   COE-S12: liwayways
   COE-S13: emilioa
@@ -348,10 +335,6 @@ faculty_emails:
   CSBS-R4: janinec
   CSBS-R5: rodrigos
   CSBS-R6: marjoriep
-  CSBS-W1: evangelines
-  CSBS-W2: rheag
-  CSBS-W3: emmanueld
-  CSBS-W4: charissel
   GE-G1: marial
   GE-G10: kathleenr
   GE-G11: danicas

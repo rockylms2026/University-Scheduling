@@ -26,7 +26,8 @@ CONFIG_PATH = SUPABASE_DIR / "config.json"
 # page relies on: setup.sql records it as its last step, and the page asks the Registrar to run setup.sql
 # again while the database holds an older number.
 #   1  the teacher role and staff.faculty_key (My Classes)
-SCHEMA_VERSION = 1
+#   2  programs removed, one section per year level: the schedule starts over once (schema.sql)
+SCHEMA_VERSION = 2
 
 
 def q(v) -> str:

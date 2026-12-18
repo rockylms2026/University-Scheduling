@@ -26,68 +26,66 @@ faculty:
 loads:
   1:
     G1:
-      - PHIL 190: BSEd-E 2, BSEd-M 2, BSEd-SS 2, BSEd-F 2, BEEd 3
+      - PHIL 190: BSEd-E 2, BSEd-M 2, BSEd-F 2, BEEd 3
     G2:
       - CWTS 101: BLIS 1
-      - PHIL 220: BSBA 3A, BSBA 3B, ABPA 3, BSEd-E 3, BSEd-M 3, BSEd-SS 3, BSEd-F 3
+      - PHIL 220: BSBA 3, BSEd-E 3, BSEd-M 3, BSEd-F 3
     G4:
-      - PHIL 190: BSP 2A, BSP 2B, ABPS 2A, ABPS 2B, ABC 3, BSCrim 4A, BSCrim 4B, BSSW 3
+      - PHIL 190: ABPsych 2, ABPS 2, ABC 3, BSCrim 4
     G6:
-      - CWTS 101: BSA 1A, BSA 1B, BSBA 1A, BSBA 1B, BSTHM 1A, BSTHM 1B, ABPA 1, BEEd 1
+      - CWTS 101: BSA 1, BSBA 1, BEEd 1
     G8:
-      - ARTS 101: BSP 3A, BSP 3B, ABC 1, BSCrim 4A, BSCrim 4B, BSSW 3
-      - COMM 120: BSIT 1A, BSIT 1B
+      - ARTS 101: ABPsych 3, ABC 1, BSCrim 4
+      - COMM 120: BSIT 1
     G9:
-      - ENGL 302: ABPS 3A, ABPS 3B, BSSW 3, BSIT 3A, BSIT 3B, BLIS 2, BSEd-E 3, BEEd 4
+      - ENGL 302: ABPS 3, BSIT 3, BLIS 2, BSEd-E 3, BEEd 4
     G10:
-      - ARTS 101: BLIS 3, BSBA 3A, BSBA 3B, BSTHM 3A, BSTHM 3B, ABPA 3
-      - ENGL 302: BSA 4A, BSA 4B
+      - ARTS 101: BLIS 3, BSBA 3
+      - ENGL 302: BSA 4
     G11:
-      - CWTS 101: BSIT 1A, BSIT 1B, BSEd-E 1, BSEd-M 1, BSEd-F 1
-      - ENGL 302: BSEd-M 3, BSEd-SS 3, BSEd-F 3
+      - CWTS 101: BSIT 1, BSEd-E 1, BSEd-M 1, BSEd-F 1
+      - ENGL 302: BSEd-M 3, BSEd-F 3
     G12:
-      - PE 201: BSA 2A, BSA 2B, BSBA 2A, BSBA 2B, BSTHM 2A, BSTHM 2B, ABPA 2, BSEd-E 2, BSEd-M 2, BSEd-SS 2, BSEd-F 2, BEEd 2
+      - PE 201: BSA 2, BSBA 2, BSEd-E 2, BSEd-M 2, BSEd-F 2, BEEd 2
     G13:
-      - PE 101: BSP 1A, ABPS 1A, ABPS 1B, ABC 1, BSCrim 1A, BSCrim 1B, BSSW 1, BSEd-E 1, BSEd-M 1, BSEd-SS 1, BSEd-F 1, BEEd 1
+      - PE 101: ABPsych 1, ABPS 1, ABC 1, BSCrim 1, BSEd-E 1, BSEd-M 1, BSEd-F 1, BEEd 1
     G14:
-      - PE 101: BSBA 1A
-      - PE 201: BSP 2A, BSP 2B, ABPS 2A, ABPS 2B, ABC 2, BSCrim 2A, BSCrim 2B, BSSW 2, BSIT 2A, BSIT 2B, BLIS 2
+      - PE 101: BSBA 1
+      - PE 201: ABPsych 2, ABPS 2, ABC 2, BSCrim 2, BSIT 2, BLIS 2
     G17:
-      - CWTS 101: BSP 1A, BSP 1B, ABPS 1A, ABPS 1B, ABC 1, BSCrim 1A, BSCrim 1B, BSSW 1
+      - CWTS 101: ABPsych 1, ABPS 1, ABC 1, BSCrim 1
     G18:
-      - CWTS 101: BSEd-SS 1
-      - PE 101: BSP 1B, BSIT 1A, BSIT 1B, BLIS 1, BSA 1A, BSA 1B, BSBA 1B, BSTHM 1A, BSTHM 1B, ABPA 1
+      - PE 101: BSIT 1, BLIS 1, BSA 1
     G19:
-      - PHIL 190: BSIT 3A, BSIT 3B, BLIS 3, BSA 3A, BSA 3B, BSTHM 3A, BSTHM 3B, ABPA 2
+      - PHIL 190: BSIT 3, BLIS 3, BSA 3
   2:
     G1:
-      - PHIL 220: BSA 3A, BSA 3B, BSTHM 3A, BSTHM 3B
+      - PHIL 220: BSA 3
     G2:
-      - PHIL 220: ABPS 2A, BSSW 3, BSIT 3A, BSIT 3B, BLIS 3, BEEd 3
+      - PHIL 220: ABPS 2, BSIT 3, BLIS 3, BEEd 3
     G4:
-      - PHIL 220: BSP 2A, BSP 2B, ABPS 2B, ABC 3, BSCrim 4A, BSCrim 4B
+      - PHIL 220: ABPsych 2, ABC 3, BSCrim 4
     G6:
-      - CWTS 102: BSA 1A, BSA 1B, BSBA 1A, BSBA 1B, BSTHM 1A, BSTHM 1B, ABPA 1
+      - CWTS 102: BSA 1, BSBA 1
     G8:
-      - ARTS 101: ABPS 1A, ABPS 1B, BSIT 3A, BSIT 3B
-      - COMM 120: BSBA 1B, BSTHM 1B
+      - ARTS 101: ABPS 1, BSIT 3
     G9:
-      - ENGL 302: BSP 3A, BSP 3B, ABC 3, BSCrim 4A, BSCrim 4B, BSTHM 3A
+      - ENGL 302: ABPsych 3, ABC 3, BSCrim 4
     G10:
-      - ARTS 101: BSA 3A, BSA 3B, BSEd-E 3, BSEd-M 3, BSEd-SS 3, BSEd-F 3, BEEd 3
+      - ARTS 101: BSA 3, BSEd-E 3, BSEd-M 3, BSEd-F 3, BEEd 3
     G11:
-      - CWTS 102: BSIT 1A, BSIT 1B, BLIS 1
-      - ENGL 302: BSBA 3A, BSBA 3B, BSTHM 3B, ABPA 3
+      - CWTS 102: BSIT 1, BLIS 1
+      - ENGL 302: BSBA 3
     G12:
-      - PE 202: BSA 2A, BSA 2B, BSBA 2A, BSBA 2B, BSTHM 2A, BSTHM 2B, ABPA 2, BSEd-E 2, BSEd-M 2, BSEd-SS 2, BSEd-F 2, BEEd 2
+      - PE 202: BSA 2, BSBA 2, BSEd-E 2, BSEd-M 2, BSEd-F 2, BEEd 2
     G13:
-      - PE 102: BSP 1A, BSP 1B, ABPS 1A, ABPS 1B, ABC 1, BSCrim 1A, BSCrim 1B, BSSW 1, BSIT 1A, BSIT 1B, BLIS 1
+      - PE 102: ABPsych 1, ABPS 1, ABC 1, BSCrim 1, BSIT 1, BLIS 1
     G14:
-      - PE 202: BSP 2A, BSP 2B, ABPS 2A, ABPS 2B, ABC 2, BSCrim 2A, BSCrim 2B, BSSW 2, BSIT 2A, BSIT 2B, BLIS 2
+      - PE 202: ABPsych 2, ABPS 2, ABC 2, BSCrim 2, BSIT 2, BLIS 2
     G17:
-      - CWTS 102: BSP 1A, BSP 1B, ABPS 1A, ABPS 1B, ABC 1, BSCrim 1A, BSCrim 1B, BSSW 1
+      - CWTS 102: ABPsych 1, ABPS 1, ABC 1, BSCrim 1
     G18:
-      - PE 102: BSA 1A, BSA 1B, BSBA 1A, BSBA 1B, BSTHM 1A, BSTHM 1B, ABPA 1, BSEd-E 1, BSEd-M 1, BSEd-SS 1, BSEd-F 1, BEEd 1
+      - PE 102: BSA 1, BSBA 1, BSEd-E 1, BSEd-M 1, BSEd-F 1, BEEd 1
     G19:
-      - CWTS 102: BSEd-E 1, BSEd-M 1, BSEd-SS 1, BSEd-F 1, BEEd 1
-      - PHIL 190: BSBA 2A, BSBA 2B
+      - CWTS 102: BSEd-E 1, BSEd-M 1, BSEd-F 1, BEEd 1
+      - PHIL 190: BSBA 2

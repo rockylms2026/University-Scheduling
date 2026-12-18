@@ -13,7 +13,7 @@
 college: COE
 name: College of Education
 # Year 1 introductory courses (excluded from the 4-preparation cap).
-intro_courses: [ED 101, ED 102, SEE 101, SEM 101, SES 101, SEF 101]
+intro_courses: [ED 101, ED 102, SEE 101, SEM 101, SEF 101]
 
 courses:
   ED 101: The Child and Adolescent Learners and Learning Principles
@@ -90,27 +90,6 @@ courses:
   SEM 403: "Problem Solving, Mathematical Investigation, and Modeling"
   SEM 404: Research in Mathematics Education
   SEM 405: "Technology for Teaching and Learning 2: Instrumentation and Technology in Mathematics"   # lecture course, not a lab (confirmed)
-  SES 101: Foundations of Social Studies
-  SES 102: Geography of the World and the Philippines
-  SES 103: Introduction to Sociology and Anthropology
-  SES 104: World History and Civilizations 1
-  SES 201: "Philippine History: Pre-Colonial to Contemporary"
-  SES 202: Economics and Philippine Economic Development
-  SES 203: World History and Civilizations 2
-  SES 204: Asian Studies
-  SES 205: Philippine Government and Constitution
-  SES 301: Philippine Culture and Society
-  SES 302: Comparative Government and Politics
-  SES 303: Teaching Approaches in Secondary Social Studies
-  SES 304: Peace and Human Rights Education
-  SES 305: Disaster Risk Reduction and Environmental Education
-  SES 306: Assessment in Social Studies Education
-  SES 307: Social Studies Curriculum and Materials Development
-  SES 401: Philosophy of Social Science
-  SES 402: Research Methods in Social Studies
-  SES 403: Trends and Issues in Social Studies
-  SES 404: "Technology for Teaching and Learning 2: Technology in Social Studies Education"   # lecture course, not a lab (confirmed)
-  SES 405: Local History and Heritage Studies
   SEF 101: Introduksyon sa Pag-aaral ng Wika
   SEF 102: Sanaysay at Talumpati
   SEF 103: Estruktura ng Wikang Filipino
@@ -173,19 +152,6 @@ programs:
       3-2: [ED 302, SEM 304, SEM 305, SEM 306, SEM 307, ARTS 101, HIST 201, HIST 220, REL 303B]
       4-1: [ED 401, ED 402, SEM 401, SEM 402, SEM 403, SEM 404, SEM 405, REL 403]
       4-2: [ED 490]
-  BSEd-SS:
-    name: Bachelor of Secondary Education, Major in Social Sciences
-    department: Secondary Education
-    blocks: [""]
-    curriculum:
-      1-1: [ED 101, SES 101, MATH 180, PSYC 160, COMM 120, CWTS 101, PE 101, UNI 103, REL 103A]
-      1-2: [ED 102, SES 102, SES 103, SES 104, SOCS 195, CWTS 102, PE 102, REL 103B]
-      2-1: [ED 201, ED 202, ED 204, SES 201, SES 202, PHIL 190, PE 201, REL 203A]
-      2-2: [ED 203, SES 203, SES 204, SES 205, FIL 207, STS 180, PE 202, GAD 171, REL 203B]
-      3-1: [ED 301, ED 303, ED 304, SES 301, SES 302, SES 303, PHIL 220, ENGL 302, REL 303A]
-      3-2: [ED 302, SES 304, SES 305, SES 306, SES 307, ARTS 101, HIST 201, HIST 220, REL 303B]
-      4-1: [ED 401, ED 402, SES 401, SES 402, SES 403, SES 404, SES 405, REL 403]
-      4-2: [ED 490]
   BSEd-F:
     name: Bachelor of Secondary Education, Major in Filipino
     department: Secondary Education
@@ -210,7 +176,6 @@ faculty:
   S7: {name: Dr. Rodolfo M. Umali, rank: Assistant Professor II, department: Secondary Education, designation: Mathematics Major Coordinator, degree: "PhD Mathematics Education; LPT", specialization: "Mathematics education, analysis, algebra"}
   S8: {name: Ms. Kimberly D. Saldana, rank: Instructor III, department: Secondary Education, designation: Faculty, degree: "MS Mathematics; LPT", specialization: "Geometry, statistics, applied mathematics"}
   S9: {name: Mr. Rogelio O. Legaspi, rank: Assistant Professor I, department: Secondary Education, designation: Faculty, degree: "MA History; LPT", specialization: "Philippine and world history, heritage"}
-  S10: {name: Ms. Divina P. Magbanua, rank: Instructor III, department: Secondary Education, designation: Social Sciences Major Coordinator, degree: "MA Social Studies Education; LPT", specialization: "Social studies pedagogy, government, economics"}
   S11: {name: Dr. Amado T. Nepomuceno, rank: Assistant Professor II, department: Secondary Education, designation: Filipino Major Coordinator, degree: "PhD Filipino; LPT", specialization: "Linggwistika, panitikan, pagsasaling-wika"}
   S12: {name: Ms. Liwayway C. Salvador, rank: Instructor III, department: Secondary Education, designation: Faculty, degree: "MA Filipino; LPT", specialization: "Pagtuturo ng wika at panitikan"}
   S13: {name: Mr. Emilio D. Arceo, rank: Instructor II, department: Secondary Education, designation: Faculty, degree: "MA Filipino; LPT", specialization: "Panitikan, malikhaing pagsulat, wika"}
@@ -226,26 +191,26 @@ faculty:
 loads:
   1:
     S1:
-      - ED 204: BSEd-E 2, BSEd-M 2, BSEd-SS 2, BSEd-F 2, BEEd 2
+      - ED 204: BSEd-E 2, BSEd-M 2, BSEd-F 2, BEEd 2
     S2:
-      - ED 304: BSEd-E 3, BSEd-SS 3, BSEd-F 3
-      - PSYC 160: BSEd-E 1, BSEd-M 1, BSEd-SS 1, BSEd-F 1, BEEd 1
+      - ED 304: BSEd-E 3, BSEd-F 3
+      - PSYC 160: BSEd-E 1, BSEd-M 1, BSEd-F 1, BEEd 1
     S4:
-      - ED 402: BSEd-E 4, BSEd-SS 4, BSEd-F 4, BEEd 4
+      - ED 402: BSEd-E 4, BSEd-F 4, BEEd 4
       - SEE 403: BSEd-E 4
       - SEM 405: BSEd-M 4
     S5:
-      - ED 101: BSEd-E 1, BSEd-M 1, BSEd-SS 1, BSEd-F 1, BEEd 1
+      - ED 101: BSEd-E 1, BSEd-M 1, BSEd-F 1, BEEd 1
       - SEE 202: BSEd-E 2
       - SEE 401: BSEd-E 4
       - SEE 404: BSEd-E 4
     S6:
-      - ED 303: BSEd-E 3, BSEd-M 3, BSEd-SS 3, BSEd-F 3, BEEd 3
+      - ED 303: BSEd-E 3, BSEd-M 3, BSEd-F 3, BEEd 3
       - SEE 101: BSEd-E 1
       - SEE 301: BSEd-E 3
       - SEE 302: BSEd-E 3
     S7:
-      - ED 301: BSEd-E 3, BSEd-M 3, BSEd-SS 3, BSEd-F 3, BEEd 3
+      - ED 301: BSEd-E 3, BSEd-M 3, BSEd-F 3, BEEd 3
       - SEM 301: BSEd-M 3
       - SEM 302: BSEd-M 3
       - SEM 404: BSEd-M 4
@@ -254,123 +219,98 @@ loads:
       - SEM 401: BSEd-M 4
       - SEM 402: BSEd-M 4
       - SEM 403: BSEd-M 4
-      - MATH 180: BSEd-E 1, BSEd-M 1, BSEd-SS 1, BEEd 1
+      - MATH 180: BSEd-E 1, BSEd-M 1, BEEd 1
     S9:
-      - SES 101: BSEd-SS 1
-      - SES 201: BSEd-SS 2
-      - SES 202: BSEd-SS 2
-      - SES 301: BSEd-SS 3
-      - HIST 201: BEEd 4, ABPS 3A, ABPS 3B, ABC 2
-    S10:
-      - SES 302: BSEd-SS 3
-      - SES 303: BSEd-SS 3
-      - SES 404: BSEd-SS 4
-      - SOCS 195: BEEd 1
-      - HIST 220: ABPS 3B, ABC 4, ABPA 4
+      - HIST 201: BEEd 4, ABPS 3, ABC 2
     S11:
       - SEF 101: BSEd-F 1
       - SEF 201: BSEd-F 2
       - SEF 303: BSEd-F 3
       - SEF 401: BSEd-F 4
-      - FIL 207: ABPS 1B, BSCrim 3B, BSA 1A, BSBA 1A
+      - FIL 207: BSA 1, BSBA 1
     S12:
       - SEF 402: BSEd-F 4
       - SEF 404: BSEd-F 4
       - SEF 405: BSEd-F 4
-      - UNI 103: BSEd-E 1, BSEd-M 1, BSEd-SS 1, BSEd-F 1
-      - FIL 207: ABPS 1A, BSCrim 3A, BSBA 1B
+      - UNI 103: BSEd-E 1, BSEd-M 1, BSEd-F 1
+      - FIL 207: ABPS 1, BSCrim 3
     S13:
       - SEF 202: BSEd-F 2
       - SEF 301: BSEd-F 3
       - SEF 302: BSEd-F 3
       - SEF 403: BSEd-F 4
-      - FIL 207: BSA 1B, BSTHM 2A, BSTHM 2B, ABPA 1
     S14:
-      - SES 401: BSEd-SS 4
-      - SES 402: BSEd-SS 4
-      - SES 403: BSEd-SS 4
-      - SES 405: BSEd-SS 4
-      - HIST 220: BEEd 4, BSSW 4, BSIT 4A, BSTHM 4B
+      - HIST 220: BEEd 4, BSIT 4
     S15:
       - SEE 201: BSEd-E 2
       - SEE 303: BSEd-E 3
       - SEE 402: BSEd-E 4
       - SEE 405: BSEd-E 4
-      - COMM 120: BSEd-E 1, BSEd-M 1, BSEd-SS 1, BSEd-F 1
+      - COMM 120: BSEd-E 1, BSEd-M 1, BSEd-F 1
     S16:
       - SEM 201: BSEd-M 2
       - SEM 202: BSEd-M 2
       - SEM 303: BSEd-M 3
-      - MATH 180: BSEd-F 1, BSP 1A, BSP 1B, ABC 1, BSCrim 1A
+      - MATH 180: BSEd-F 1, ABPsych 1, ABC 1, BSCrim 1
     S17:
-      - HIST 201: BSCrim 4A, BSCrim 4B, BSIT 4A, BSIT 4B, BSA 4A, BSA 4B, BSTHM 4A, BSTHM 4B
+      - HIST 201: BSCrim 4, BSIT 4, BSA 4
     E1:
       - ED 102: BEEd 1
       - ED 304: BSEd-M 3, BEEd 3
       - EED 181: BEEd 4
       - UNI 103: BEEd 1
     E2:
-      - ED 202: BSEd-E 2, BSEd-M 2, BSEd-SS 2, BSEd-F 2, BEEd 2
+      - ED 202: BSEd-E 2, BSEd-M 2, BSEd-F 2, BEEd 2
       - EED 151: BEEd 3
       - EED 180: BEEd 3
       - GAD 171: BEEd 4
     E3:
-      - ED 401: BSEd-E 4, BSEd-M 4, BSEd-SS 4, BSEd-F 4, BEEd 4
+      - ED 401: BSEd-E 4, BSEd-M 4, BSEd-F 4, BEEd 4
       - ED 402: BSEd-M 4
       - EED 101: BEEd 2
       - EED 102: BEEd 3
     E4:
-      - ED 201: BSEd-E 2, BSEd-M 2, BSEd-SS 2, BSEd-F 2, BEEd 2
+      - ED 201: BSEd-E 2, BSEd-M 2, BSEd-F 2, BEEd 2
       - EED 140: BEEd 2
       - EED 150: BEEd 2
       - EED 160: BEEd 3
   2:
     S1:
-      - ED 490: BSEd-E 4, BSEd-M 4, BSEd-SS 4, BSEd-F 4, BEEd 4
+      - ED 490: BSEd-E 4, BSEd-M 4, BSEd-F 4, BEEd 4
     S2:
-      - ED 203: BSEd-M 2, BSEd-SS 2, BSEd-F 2
-      - ED 302: BSEd-E 3, BSEd-M 3, BSEd-SS 3
+      - ED 203: BSEd-M 2, BSEd-F 2
+      - ED 302: BSEd-E 3, BSEd-M 3
     S4:
       - ED 203: BSEd-E 2
       - ED 302: BSEd-F 3
-      - STS 180: BSEd-E 2, BSEd-M 2, BSEd-SS 2, BSEd-F 2, BEEd 3
+      - STS 180: BSEd-E 2, BSEd-M 2, BSEd-F 2, BEEd 3
     S5:
       - SEE 102: BSEd-E 1
       - SEE 205: BSEd-E 2
       - SEE 304: BSEd-E 3
       - SEE 306: BSEd-E 3
     S6:
-      - ED 102: BSEd-E 1, BSEd-M 1, BSEd-SS 1, BSEd-F 1
+      - ED 102: BSEd-E 1, BSEd-M 1, BSEd-F 1
       - SEE 204: BSEd-E 2
       - SEE 307: BSEd-E 3
     S7:
       - SEM 205: BSEd-M 2
       - SEM 304: BSEd-M 3
       - SEM 307: BSEd-M 3
-      - MATH 180: ABPS 1A, BSIT 1B, BSA 1A, BSBA 1A, BSBA 1B
+      - MATH 180: ABPS 1, BSA 1, BSBA 1
     S8:
       - SEM 103: BSEd-M 1
       - SEM 104: BSEd-M 1
       - SEM 203: BSEd-M 2
       - SEM 305: BSEd-M 3
-      - MATH 180: ABPS 1B, BSIT 1A, BSA 1B, ABPA 1
+      - MATH 180: BSIT 1
     S9:
-      - SES 203: BSEd-SS 2
-      - SES 204: BSEd-SS 2
-      - SES 305: BSEd-SS 3
-      - SES 307: BSEd-SS 3
-      - HIST 220: BSEd-E 3, BSEd-M 3, BSEd-SS 3, BSEd-F 3
-    S10:
-      - SES 103: BSEd-SS 1
-      - SES 104: BSEd-SS 1
-      - SES 205: BSEd-SS 2
-      - SES 306: BSEd-SS 3
-      - SOCS 195: BSEd-E 1, BSEd-M 1, BSEd-SS 1, BSEd-F 1
+      - HIST 220: BSEd-E 3, BSEd-M 3, BSEd-F 3
     S11:
       - SEF 103: BSEd-F 1
       - SEF 205: BSEd-F 2
       - SEF 305: BSEd-F 3
-      - FIL 207: BSSW 1, BSIT 2A, BLIS 1
+      - FIL 207: BSIT 2, BLIS 1
     S12:
       - SEF 104: BSEd-F 1
       - SEF 204: BSEd-F 2
@@ -381,11 +321,9 @@ loads:
       - SEF 102: BSEd-F 1
       - SEF 203: BSEd-F 2
       - SEF 304: BSEd-F 3
-      - FIL 207: BSEd-E 2, BSEd-SS 2, BEEd 1
+      - FIL 207: BSEd-E 2, BEEd 1
     S14:
-      - SES 102: BSEd-SS 1
-      - SES 304: BSEd-SS 3
-      - HIST 220: BSP 3B, BSCrim 4A, BLIS 4, BSA 1B, BSBA 4A, BSBA 4B
+      - HIST 220: BSCrim 4, BLIS 4, BSBA 4
     S15:
       - SEE 103: BSEd-E 1
       - SEE 104: BSEd-E 1
@@ -396,9 +334,9 @@ loads:
       - SEM 102: BSEd-M 1
       - SEM 204: BSEd-M 2
       - SEM 306: BSEd-M 3
-      - MATH 350: ABPS 2A, BSCrim 2A, BSSW 2, BSIT 2B, BSA 2B
+      - MATH 350: ABPS 2, BSCrim 2
     S17:
-      - HIST 201: BSEd-E 3, BSEd-M 3, BSEd-SS 3, BSEd-F 3, BLIS 3, BSBA 3A, BSBA 3B, ABPA 3
+      - HIST 201: BSEd-E 3, BSEd-M 3, BSEd-F 3, BLIS 3, BSBA 3
     E1:
       - ED 203: BEEd 2
       - EED 161: BEEd 3
@@ -408,14 +346,14 @@ loads:
       - EED 130: BEEd 1
       - EED 131: BEEd 2
       - EED 152: BEEd 3
-      - GAD 171: BSEd-E 2, BSEd-M 2, BSEd-SS 2, BSEd-F 2
+      - GAD 171: BSEd-E 2, BSEd-M 2, BSEd-F 2
     E3:
       - EED 110: BEEd 1
       - EED 111: BEEd 2
-      - MATH 350: ABPS 2B, BSCrim 2B, BSIT 2A, BSA 2A, BSBA 2A, BSBA 2B
+      - MATH 350: BSIT 2, BSA 2, BSBA 2
     E4:
       - EED 120: BEEd 1
       - EED 121: BEEd 2
       - EED 141: BEEd 2
       - EED 170: BEEd 3
-      - FIL 207: BSP 1A, BSP 1B, ABC 1, BSIT 2B
+      - FIL 207: ABPsych 1, ABC 1
