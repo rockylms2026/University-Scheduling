@@ -638,6 +638,25 @@ language sql stable security definer set search_path = public as $$
   group by e.class_id
 $$;
 
+-- Everything the Student Portal shows an approved student about this semester: their classes with the
+-- booked times and rooms, each instructor, whether the schedule is published, and their department chair.
+create or replace function public.my_portal() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'published_at', (select published_at from public.settings where id = 1),
+    'classes', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'course', c.course, 'section', c.section,
+        'teacher', f.name,
+        'bookings', coalesce((select jsonb_agg(jsonb_build_object('part', b.part, 'pattern', b.pattern, 'room', b.room))
+          from public.bookings b where b.class_id = c.id), '[]'::jsonb)) order by c.course)
+      from public.enrollments e join public.classes c on c.id = e.class_id
+      left join public.faculty f on f.key = public.class_teacher(c.id)
+      where e.user_id = s.user_id), '[]'::jsonb),
+    'chair', (select jsonb_build_object('name', coalesce(nullif(x.full_name, ''), x.email), 'email', x.email)
+      from public.staff x where x.role = 'chair' and x.department = s.department
+      order by (x.faculty_key is null), x.email limit 1))
+  from public.students s where s.user_id = auth.uid() and s.status = 'approved'
+$$;
+
 -- A student registers, or corrects a registration that is waiting or was sent back.
 create or replace function public.register_student(p_last text, p_first text, p_middle text, p_sex text, p_birthdate date,
   p_mobile text, p_address text, p_program text, p_year int, p_student_no text default null) returns text
@@ -852,7 +871,7 @@ grant execute on function public.my_staff(), public.is_admin(), public.has_role(
   public.decide_ge(text, text, text, text), public.dept_missing(text), public.submit_schedule(text, text, jsonb),
   public.publish_schedule(), public.stamp_row(), public.my_student(), public.office_sees(text, text),
   public.office_sees_student(uuid), public.teaches(text), public.teaches_student(uuid), public.section_taken(text),
-  public.portal_info(), public.class_sizes(), public.register_student(text, text, text, text, date, text, text, text, int, text),
+  public.portal_info(), public.class_sizes(), public.my_portal(), public.register_student(text, text, text, text, date, text, text, text, int, text),
   public.review_student(uuid, text, text, text), public.deactivate_student(uuid, text) to authenticated;
 revoke all on all tables in schema public from anon;
 -- The sign-up form asks which sections are full before the student has a login.

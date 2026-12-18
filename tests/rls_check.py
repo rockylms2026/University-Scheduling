@@ -329,6 +329,9 @@ expect("the Registrar may approve one the chair has not seen, and a continuing s
 expect("an approved registration cannot be changed by the student", False, reg("ABPsych", 2), A, contains="already registered")
 expect("a student reads their own classes only", True, "select count(*) from classes", A, contains=n_classes)
 expect("a student reads their own enrollments only", True, "select count(distinct user_id) || ' ' || count(*) from enrollments", A, contains=f"1 {n_classes}")
+expect("the portal gives a student their classes with instructor and chair", True,
+       "select jsonb_array_length(my_portal() -> 'classes') || ' ' || (my_portal() -> 'chair' ->> 'email')", A, contains=f"{n_classes} chair.psy@u.edu")
+expect("the portal gives nothing to a student who is not approved", True, "select coalesce(my_portal()::text, 'none')", C, contains="none")
 expect("a student still reads no staff or bookings", True, "select (select count(*) from staff) + (select count(*) from bookings)", A, contains="0")
 cls_a = one(f"select id from classes where section = '{sec}' and not is_ge order by id limit 1")
 psql(f"insert into teacher_changes (class_id, sem, teacher) values ('{cls_a}', 1, '{psy_fac}') on conflict (class_id) do update set teacher = excluded.teacher")
