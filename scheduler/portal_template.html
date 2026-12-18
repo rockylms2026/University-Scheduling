@@ -141,6 +141,32 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .slots .sr { border-top: 1px solid var(--line2); }
 .slots .sr b { font-weight: 500; font-size: .92rem; }
 .slot { font: inherit; font-size: .86rem; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px; padding: 8px 6px; cursor: pointer; }
+.vcal { display: grid; gap: 10px; }
+.vhead { display: flex; align-items: center; justify-content: space-between; }
+.vhead b { font-weight: 600; }
+.vhead .iconbtn { font-size: 1.5rem; line-height: 1; border: 1px solid var(--line); }
+.vhead .iconbtn:disabled { opacity: .35; cursor: default; }
+.cgrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+.cgrid .dw { font-size: .7rem; font-weight: 500; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); text-align: center; padding-bottom: 2px; }
+.cd { font: inherit; font-size: .95rem; font-weight: 500; min-height: 50px; display: grid; place-content: center; gap: 1px; text-align: center; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px; padding: 4px 2px; cursor: pointer; }
+.cd small { font-size: .64rem; font-weight: 400; color: var(--good); white-space: nowrap; }
+.cd:hover:not(:disabled) { border-color: var(--accent); }
+.cd.off { color: #b3bac4; background: var(--bg); border-color: transparent; font-weight: 400; cursor: default; }
+.cd.off.now { box-shadow: inset 0 0 0 1px var(--muted); }
+.cd:disabled { background: var(--line2); color: var(--muted); cursor: default; }
+.cd:disabled small { color: var(--bad); }
+.cd.mine { border-color: var(--accent); }
+.cd.mine small { color: var(--accent); font-weight: 500; }
+.cd[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.cd[aria-pressed="true"] small { color: #fff; }
+.pickday { display: grid; gap: 8px; border-top: 1px solid var(--line2); padding-top: 12px; }
+.pickday > b { font-weight: 600; }
+.halves { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.halves .slot { display: grid; gap: 2px; text-align: left; padding: 10px 12px; }
+.halves .slot span { font-size: .76rem; color: var(--muted); }
+.halves .slot small { font-size: .76rem; color: var(--good); }
+.halves .slot[aria-pressed="true"] span, .halves .slot[aria-pressed="true"] small { color: #fff; }
+.halves .slot:disabled small { color: var(--bad); }
 .slot:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .slot[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 500; }
 .slot:disabled { background: var(--line2); color: var(--muted); cursor: default; }
@@ -412,7 +438,7 @@ const PAGES = {
 };
 const groupOf = (p) => Object.keys(GROUPS).find((g) => GROUPS[g].pages.includes(p)) || "home";
 
-let exams = [], visitInfo = {}, examEdit = false, showAllDays = false, permitFor = null;
+let exams = [], visitInfo = {}, examEdit = false, pickDay = null, calMonth = null, permitFor = null;
 let sb = null, session = null, student = null, portal = null, info = { school_year: null, semester: null, full: [] };
 let flash = null, editing = false, sideOpen = localStorage.getItem("laucv-side") !== "closed", menuOpen = false, schedMode = "week", searchOn = 0;
 const approved = () => student?.status === "approved";
@@ -693,6 +719,38 @@ function visitText(e) {
   if (v) return `${esc(dayLabel(v.day))} · ${esc(HALF_NAME[v.half])}`;
   return openDays().length ? "Not booked" : `<span class="muted">Days not open yet</span>`;
 }
+// The open visit days as a month calendar, Monday to Saturday. Pick a day, then the morning or the afternoon.
+const addDays = (d, n) => { const x = new Date(d + "T00:00:00"); x.setDate(x.getDate() + n); return x.toLocaleDateString("en-CA"); };
+const ymOf = (d) => d.slice(0, 7);
+const nextYm = (m, n) => { const [y, mo] = m.split("-").map(Number), t = y * 12 + mo - 1 + n; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, "0")}`; };
+function visitCalendar(days, v) {
+  const byDay = Object.fromEntries(days.map((d) => [d.day, d]));
+  const first = ymOf(days[0].day), last = ymOf(days[days.length - 1].day);
+  if (!pickDay || !byDay[pickDay]) pickDay = v && byDay[v.day] ? v.day : null;
+  if (!calMonth || calMonth < first || calMonth > last) calMonth = pickDay ? ymOf(pickDay) : first;
+  const t = phToday();
+  let d = `${calMonth}-01`;
+  while (new Date(d + "T00:00:00").getDay() !== 1) d = addDays(d, -1);              // the Monday on or before the 1st
+  const cells = [];
+  for (; ymOf(d) <= calMonth || new Date(d + "T00:00:00").getDay() !== 1; d = addDays(d, 1)) {
+    if (new Date(d + "T00:00:00").getDay() === 0) continue;                          // closed on Sundays
+    if (ymOf(d) !== calMonth) { cells.push(`<span></span>`); continue; }
+    const o = byDay[d], n = Number(d.slice(8)), left = o ? Math.max(0, o.am) + Math.max(0, o.pm) : 0, mine = v && v.day === d;
+    if (!o) { cells.push(`<span class="cd off${d === t ? " now" : ""}">${n}</span>`); continue; }
+    cells.push(`<button type="button" class="cd${mine ? " mine" : ""}" data-pick="${d}" aria-pressed="${pickDay === d}"${!left && !mine ? " disabled" : ""}
+      aria-label="${esc(dayLabel(d, true))}: ${left} seats left">${n}<small>${mine ? "Yours" : left ? `${left} left` : "Full"}</small></button>`);
+  }
+  const o = pickDay && byDay[pickDay];
+  const halves = o ? `<div class="pickday"><b>${esc(dayLabel(pickDay, true))}</b><div class="halves">${["am", "pm"].map((h) => { const left = Math.max(0, o[h]), mine = v && v.day === pickDay && v.half === h;
+      return `<button type="button" class="slot" data-book="${pickDay}|${h}" aria-pressed="${!!mine}"${!left && !mine ? " disabled" : ""}><b>${HALF_NAME[h]}</b><span>${esc(HALF_TIME[h])}</span><small>${mine ? "Your visit" : left ? `${left} of 25 seats left` : "Full"}</small></button>`; }).join("")}</div></div>`
+    : `<p class="small muted" style="margin:0">Choose a day on the calendar to see the morning and afternoon seats.</p>`;
+  return `<div class="vcal"><div class="vhead"><button type="button" class="iconbtn" data-calmonth="${nextYm(calMonth, -1)}" aria-label="Previous month"${calMonth <= first ? " disabled" : ""}>&#8249;</button>
+      <b>${esc(new Date(calMonth + "-01T00:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" }))}</b>
+      <button type="button" class="iconbtn" data-calmonth="${nextYm(calMonth, 1)}" aria-label="Next month"${calMonth >= last ? " disabled" : ""}>&#8250;</button></div>
+    <div class="cgrid">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((x) => `<span class="dw">${x}</span>`).join("")}${cells.join("")}</div>
+    <p class="small muted" style="margin:0">Visit days: ${esc(dayLabel(visitInfo.window.from, true))} to ${esc(dayLabel(visitInfo.window.until, true))}. Closed on Sundays and holidays.</p></div>
+    ${halves}`;
+}
 function viewExams() {
   if (!approved()) return locked("Exams and Payment");
   const t = phToday();
@@ -709,16 +767,12 @@ function viewExams() {
       <span class="small">To pay for: ${esc(unpaid.join(" and ") || "nothing left")}</span></div>
       ${today ? `<p class="small muted">Your visit is today, so it can no longer be changed.</p>` : `<div class="row"><button type="button" class="btn" data-exedit="1">Change</button><button type="button" class="btn link" data-excancel="1">Cancel visit</button></div>`}</div>`;
   else {
-    const days = openDays(), shown = showAllDays ? days : days.slice(0, 14), w = visitInfo.window;
+    const days = openDays(), w = visitInfo.window;
     visit = !w || !w.from ? `<p class="muted">The visit days are not open yet. The Registrar opens them before the semester. Check again later.</p>`
       : !days.length ? `<p class="muted">No visit days are left. Please go to the ${esc(TREASURER)}.</p>`
       : `${missed() ? `<p class="msg warn">Your last visit was on ${esc(dayLabel(visitInfo.visit.day, true))}. You still need to pay for the ${esc(unpaid.join(" and "))}, so please book another day.</p>` : ""}
-        <p class="small muted" style="margin:0">Visit days: ${esc(dayLabel(w.from, true))} to ${esc(dayLabel(w.until, true))}, Monday to Saturday.</p>
-        <div class="slots" role="group" aria-label="Visit days"><div class="sh"><span>Day</span><span>${HALF_NAME.am}<small>${HALF_TIME.am}</small></span><span>${HALF_NAME.pm}<small>${HALF_TIME.pm}</small></span></div>
-        ${shown.map((d) => `<div class="sr"><b>${esc(dayLabel(d.day))}</b>${["am", "pm"].map((h) => { const left = Math.max(0, d[h]), mine = v && v.day === d.day && v.half === h;
-          return `<button type="button" class="slot" data-book="${d.day}|${h}" aria-pressed="${!!mine}"${!left && !mine ? " disabled" : ""}>${mine ? "Your visit" : left ? `${left} left` : "Full"}</button>`; }).join("")}</div>`).join("")}</div>
-        <div class="row">${days.length > shown.length ? `<button type="button" class="btn" data-exmore="1">Show more days (${days.length - shown.length})</button>` : ""}
-          ${examEdit ? `<button type="button" class="btn link" data-exedit="">Keep my visit</button>` : ""}</div>`;
+        ${visitCalendar(days, v)}
+        ${examEdit ? `<div class="row"><button type="button" class="btn link" data-exedit="">Keep my visit</button></div>` : ""}`;
   }
   const visitCard = `<section class="card"><div class="exhead"><div><h2>Visit to the ${esc(TREASURER)}</h2><p class="muted small">One visit for both exams</p></div>
     ${done ? `<span class="chip good">Cleared</span>` : v ? `<span class="chip info">Visit booked</span>` : openDays().length ? `<span class="chip warn">Not booked</span>` : `<span class="chip none">Not open yet</span>`}</div>${done ? "" : steps}${visit}</section>`;
@@ -950,11 +1004,12 @@ document.addEventListener("click", async (ev) => {
   if (pf) { permitFor = pf.dataset.permit; if (!pf.dataset.go) { render(); return; } }
   const g = ev.target.closest("[data-go]");
   if (g) { menuOpen = false; editing = false; go(g.dataset.go); return; }
-  const ex = ev.target.closest("[data-book], [data-excancel], [data-exedit], [data-exmore]");
+  const cm = ev.target.closest("[data-calmonth], [data-pick]");
+  if (cm && !cm.disabled) { if (cm.dataset.pick) pickDay = cm.dataset.pick; else calMonth = cm.dataset.calmonth; render(); return; }
+  const ex = ev.target.closest("[data-book], [data-excancel], [data-exedit]");
   if (ex && !ex.disabled) {
     const d = ex.dataset;
     if (d.exedit !== undefined) { examEdit = !!d.exedit; render(); return; }
-    if (d.exmore) { showAllDays = true; render(); return; }
     ex.disabled = true;
     let error;
     if (d.excancel) {
