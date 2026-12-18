@@ -39,3 +39,16 @@ def test_comments_do_not_change_how_setup_splits():
     strip = lambda s: re.sub(r"--[^\n]*", "", s).split()
     proper, naive = split(text, True), split(text, False)
     assert [strip(s) for s in proper] == [strip(s) for s in naive]
+
+
+def test_functions_never_delete_or_update_without_where():
+    # Supabase refuses a delete or update with no where clause when it comes through the app.
+    import re
+    from pathlib import Path
+    sql = (Path(__file__).resolve().parent.parent / "supabase" / "schema.sql").read_text()
+    bad = []
+    for body in re.findall(r"create or replace function.*?\$\$(.*?)\$\$", sql, re.S | re.I):
+        for stmt in re.findall(r"\b(?:delete from|update\s+(?!set\b)\S+\s+set)\b[^;]*;", body, re.I):
+            if not re.search(r"\bwhere\b", stmt, re.I):
+                bad.append(stmt.strip())
+    assert not bad, bad

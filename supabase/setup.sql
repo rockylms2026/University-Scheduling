@@ -875,7 +875,7 @@ begin
   if (p_from is null) <> (p_until is null) then raise exception 'Type both the first and the last visit day.'; end if;
   if p_until < p_from then raise exception 'The last visit day is before the first.'; end if;
   update public.settings set visit_from = p_from, visit_until = p_until where id = 1;
-  delete from public.visit_closed;
+  delete from public.visit_closed where day is not null;
   insert into public.visit_closed (day) select distinct x from unnest(coalesce(p_closed, '{}'::date[])) x
   where x between p_from and p_until on conflict (day) do nothing;
   delete from public.visits v where v.day >= public.ph_today() and not public.visit_open(v.day);
