@@ -286,7 +286,8 @@ def write_web(uni: University, semester: int = 1) -> list[Path]:
               "programs": {code: {"name": p["name"], "college": p["college"],
                                   "years": sorted({full["sections"][s]["year"] for s in p["sections"]})}
                            for code, p in full["programs"].items()},
-              "courses": {code: {"title": c["title"], "credits": c["credits"]} for code, c in full["courses"].items()},
+              "courses": {code: {"title": c["title"], "credits": c["credits"], **({"ge": 1} if c["college"] == "CORE" else {})}
+                          for code, c in full["courses"].items()},
               # To turn a booking ("M1 MWF") into days and times: the time options, and the kind of each class meeting.
               "options": full["options"], "days": full["days"], "start": full["start"], "end": full["end"],
               "meet": {c["id"]: {m["part"]: m["kind"] for m in c["meetings"]} for c in full["classes"]},
