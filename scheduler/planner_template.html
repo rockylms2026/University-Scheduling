@@ -323,6 +323,15 @@ dl.about dd { margin: 0; }
 .dialog label, .form label { display: grid; gap: 3px; font-size: .8rem; color: var(--muted); font-weight: 500; }
 .dialog input, .form input { font: inherit; font-size: .9rem; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
 .stusel { max-width: 340px; }
+.exmbar { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: end; }
+.exmcheck { display: flex; gap: 8px; align-items: end; margin-left: auto; }
+.exmcheck input { min-width: 240px; }
+.exmtable tr.noperm td { background: #fdf3f2; }
+.exmtable input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
+.pmstatus { display: grid; gap: 2px; border-radius: 10px; padding: 14px 16px; }
+.pmstatus b { font-size: 1.2rem; }
+.pmstatus.ok { background: #dcf2e4; color: #1b6e40; }
+.pmstatus.bad { background: #fde4e1; color: #b42318; }
 .paystats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 .paystats .card { gap: 2px; }
 .paystats b { font-size: 1.15rem; font-weight: 500; }
@@ -709,7 +718,7 @@ const PART = { Lec: "Lecture", Lab: "Laboratory", PE: "PE", NSTP: "CWTS", Superv
 const COLLEGE_KEYS = ["CSBS", "CILS", "CBAPA", "COE"];
 const SCOPES = [["ALL", "All colleges"], ["CSBS", "CSBS"], ["CILS", "CILS"], ["CBAPA", "CBAPA"], ["COE", "COE"], ["GE", "GE Department"], ["RE", "Religious Education"]];
 const VIEWS = [["home", "Home"], ["dashboard", "Dashboard"], ["timetable", "Timetable"], ["faculty", "Faculty Loads"], ["profiles", "Faculty Profiles"], ["rooms", "Rooms"], ["sections", "Sections"],
-               ["courses", "Courses"], ["conflicts", "Conflicts"], ["approvals", "Approvals"], ["availability", "GE Availability"], ["submissions", "Submissions"], ["reports", "Reports"], ["org", "Organization"], ["settings", "Settings"], ["myclasses", "My Classes"], ["students", "Students"], ["payments", "Exam Payments"]];
+               ["courses", "Courses"], ["conflicts", "Conflicts"], ["approvals", "Approvals"], ["availability", "GE Availability"], ["submissions", "Submissions"], ["reports", "Reports"], ["org", "Organization"], ["settings", "Settings"], ["myclasses", "My Classes"], ["students", "Students"], ["payments", "Exam Payments"], ["examinees", "Examinees"]];
 const ROLE_NAME = { registrar: "Registrar", dean: "Dean", associate_dean: "Associate Dean", chair: "Department Chair", ge_coordinator: "GE Coordinator", re_coordinator: "Religious Education Coordinator", teacher: "Teacher", treasurer: "Treasurer" };
 const TYPE_LABEL = { lec: "Lecture (major)", lab: "Laboratory block (3 h)", ge: "General education", pe: "PE", cwts: "CWTS (Saturday)", prac: "Practicum supervision" };
 const INTRO = new Set(DATA.intro || []);
@@ -999,6 +1008,26 @@ const sbLoad = {
       Object.assign(pay, { periods: {}, days: [], visits: [], paid: {} });     // a database older than version 6
     }
   },
+  examinees: async () => {
+    if (!myFaculty()) return;
+    try {
+      const [periods, enr, studs, paid, sig] = await Promise.all([sbAll(sb.from("exam_periods").select("*")),
+        sbEvery(() => sb.from("enrollments").select("user_id, class_id").order("class_id").order("user_id")),
+        sbEvery(() => sb.from("students").select("user_id, student_no, last_name, first_name, middle_name, sex, status").order("user_id")),
+        sbEvery(() => sb.from("exam_payments").select("user_id, period, permit_no").order("user_id").order("period")),
+        sbEvery(() => sb.from("exam_signatures").select("*").order("class_id").order("user_id").order("period"))]);
+      const mine = new Set(DATA.classes.filter((c) => teacherOf(c)?.key === myFaculty()).map((c) => c.id));
+      exm.periods = Object.fromEntries(periods.map((r) => [r.period, r]));
+      exm.roster = {};
+      enr.forEach((r) => { if (mine.has(r.class_id)) (exm.roster[r.class_id] = exm.roster[r.class_id] || []).push(r.user_id); });
+      exm.students = Object.fromEntries(studs.map((r) => [r.user_id, r]));
+      exm.permits = Object.fromEntries(paid.map((r) => [`${r.user_id}|${r.period}`, r.permit_no]));
+      exm.signed = Object.fromEntries(sig.map((r) => [`${r.class_id}|${r.user_id}|${r.period}`, r]));
+    } catch (e) {
+      if (isNetDown(e)) throw e;
+      Object.assign(exm, { periods: {}, roster: {}, students: {}, permits: {}, signed: {} });   // a database older than version 7
+    }
+  },
   staff: async () => { if (isAdmin()) staffList = await sbAll(sb.from("staff").select("*").order("email")); },
   instructor_requests: async () => {
     instrRequests = {};
@@ -1028,6 +1057,9 @@ const sbMessage = (e) => isNetDown(e) ? NET_DOWN : dbStale ? STALE_MSG : /row-le
 async function startHosted() {
   sb = window.supabase.createClient(BACKEND.url, BACKEND.key);
   const recovering = /type=recovery/.test(location.hash);
+  // A scanned e-permit: the QR code opens this page with #permit=<number>. It shows once the person has signed in.
+  const scanned = /#permit=([A-Za-z0-9-]+)/.exec(location.hash);
+  if (scanned) { sessionStorage.setItem("laucv-permit", decodeURIComponent(scanned[1])); history.replaceState(null, "", location.pathname + location.search); }
   sb.auth.onAuthStateChange((event) => {
     if (event === "PASSWORD_RECOVERY") showLogin("reset");
     else if (event === "SIGNED_OUT") { me = { email: null, name: "", role: null, faculty: null }; showLogin("signin"); }
@@ -1056,12 +1088,16 @@ async function enter(session) {
   $("login").hidden = true; $("app").hidden = false;
   try { await Promise.all(Object.values(sbLoad).map((f) => f())); } catch (e) { toast(isNetDown(e) ? NET_DOWN : "Could not load the schedule: " + e.message); }
   rebuild(); render();
+  const code = sessionStorage.getItem("laucv-permit");
+  if (code) { sessionStorage.removeItem("laucv-permit"); openPermit(code); }
   if (!window._sbChannel) {
     window._sbChannel = sb.channel("schedule");
     ["bookings", "teacher_changes", "ge_requests", "ge_decisions", "ge_teachers", "settings", "staff", "submissions", "instructor_requests", "faculty", "students"].forEach((t) =>
       window._sbChannel.on("postgres_changes", { event: "*", schema: "public", table: t }, () => sbRefresh(t)));
     ["exam_periods", "visit_days", "visit_bookings", "exam_payments"].forEach((t) =>
       window._sbChannel.on("postgres_changes", { event: "*", schema: "public", table: t }, () => sbRefresh("payments")));
+    ["exam_periods", "exam_payments", "exam_signatures", "enrollments"].forEach((t) =>
+      window._sbChannel.on("postgres_changes", { event: "*", schema: "public", table: t }, () => sbRefresh("examinees")));
     window._sbChannel.subscribe();
   }
 }
@@ -1421,6 +1457,7 @@ const ICON = {
   schedule: svg('<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M7.5 13.5h3M13.5 13.5h3M7.5 17h3"/>'),
   faculty: svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-6 6.5-6s5.9 2.4 6.5 6M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c2 .8 3.2 2.8 3.5 5.7"/>'),
   rooms: svg('<path d="M4 21V5.5L12 3v18M12 7l8 2v12M2.5 21h19M7 8h2M7 12h2M7 16h2M15 12h2M15 16h2"/>'),
+  permit: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M7 9h5M7 12.5h4"/><rect x="14" y="9" width="3.5" height="3.5" rx=".3"/><path d="M7 16h10"/>'),
   cash: svg('<rect x="2.5" y="6" width="19" height="12" rx="1.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/>'),
   student: svg('<path d="M2.5 9 12 4.5 21.5 9 12 13.5z"/><path d="M6.5 11v5c1.5 1.6 3.4 2.5 5.5 2.5s4-.9 5.5-2.5v-5M21.5 9v5.5"/>'),
   review: svg('<path d="M9 3.5h6a1 1 0 0 1 1 1V6H8V4.5a1 1 0 0 1 1-1z"/><path d="M8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2"/><path d="m9 13.5 2 2 4-4.5"/>'),
@@ -1440,16 +1477,16 @@ function navGroups() {
   const has = (k) => (k !== "approvals" && k !== "submissions") || BACKEND;
   const name = Object.fromEntries(VIEWS);
   const g = (key, label, icon, keys, bottom) => ({ key, label, icon, bottom, views: keys.filter(has).map((k) => [k, name[k]]) });
-  if (isTeacher()) return [g("myclasses", "My Classes", "schedule", ["myclasses"]), g("settings", "Settings", "settings", ["settings"], true)];
+  if (isTeacher()) return [g("myclasses", "My Classes", "schedule", ["myclasses"]), myFaculty() && g("examinees", "Examinees", "permit", ["examinees"]), g("settings", "Settings", "settings", ["settings"], true)].filter(Boolean);
   if (isTreasurer()) return [g("payments", "Exam Payments", "cash", ["payments"]), g("settings", "Settings", "settings", ["settings"], true)];
-  return [g("home", "Home", "home", ["home"]), BACKEND && myFaculty() && g("myclasses", "My Classes", "faculty", ["myclasses"]), g("dashboard", "Dashboard", "dashboard", ["dashboard"]),
+  return [g("home", "Home", "home", ["home"]), BACKEND && myFaculty() && g("myclasses", "My Classes", "faculty", ["myclasses"]), BACKEND && myFaculty() && g("examinees", "Examinees", "permit", ["examinees"]), g("dashboard", "Dashboard", "dashboard", ["dashboard"]),
     g("schedule", "Scheduling", "schedule", ["timetable", "sections", "courses"]), g("faculty", "Faculty", "faculty", ["profiles", "faculty", "availability"]),
     g("rooms", "Rooms", "rooms", ["rooms"]), g("review", "Review", "review", ["conflicts", "approvals", "submissions"]), studentOffice() && g("students", "Students", "student", ["students"]), canPay() && g("payments", "Exam Payments", "cash", ["payments"]),
     g("reports", "Reports", "reports", ["reports"]), g("org", "Organization", "org", ["org"]), g("settings", "Settings", "settings", ["settings"], true)].filter((x) => x && x.views.length);
 }
 const VIEW_NOTE = { timetable: "Book times, rooms and teachers", sections: "Each section's week", courses: "Every class of a course",
   faculty: "Teaching load of each instructor", profiles: "Rank, duties and classes", availability: "Free instructors for borrowed GE", conflicts: "Clashes and broken rules",
-  approvals: "Borrowed GE bookings", submissions: "Which departments are done", students: "Registrations and enrolled students", payments: "Treasurer visits before exams" };
+  approvals: "Borrowed GE bookings", submissions: "Which departments are done", students: "Registrations and enrolled students", payments: "Treasurer visits before exams", examinees: "Exam permits of your students" };
 let flyKey = null, userMenuOpen = false, flyCounts = {}, flyTimer = null;
 const canHover = matchMedia("(hover: hover) and (pointer: fine)").matches;
 // Open a group's panel (or close it, with null) without redrawing the page.
@@ -1592,7 +1629,8 @@ function render() {
   if (BACKEND && !me.email) return;
   if (!allowedScopes().includes(state.scope)) state.scope = allowedScopes()[0];
   if ((state.view === "approvals" || state.view === "submissions") && !BACKEND) state.view = "dashboard";
-  if (isTeacher() && !["myclasses", "settings"].includes(state.view)) state.view = "myclasses";
+  if (isTeacher() && !["myclasses", "examinees", "settings"].includes(state.view)) state.view = "myclasses";
+  if (state.view === "examinees" && !(BACKEND && myFaculty())) state.view = isTeacher() ? "myclasses" : "home";
   if (state.view === "myclasses" && !isTeacher() && !(BACKEND && myFaculty())) state.view = "home";
   if (state.view === "students" && !studentOffice()) state.view = "home";
   if (isTreasurer() && !["payments", "settings"].includes(state.view)) state.view = "payments";
@@ -1602,7 +1640,7 @@ function render() {
   const where = `${state.view}|${state.view === "dashboard" ? state.dashTab : ""}|${state.view === "profiles" ? state.profile || "" : ""}`;
   const moved = render.where !== where, sameView = render.where?.split("|")[0] === state.view;
   const fn = { home: renderHome, dashboard: renderDashboard, timetable: renderTimetable, faculty: renderFaculty, profiles: renderProfiles, rooms: renderRooms, sections: renderSections,
-               courses: renderCourses, conflicts: renderConflicts, approvals: renderApprovals, availability: renderAvailability, submissions: renderSubmissions, reports: renderReports, org: renderOrg, settings: renderSettings, myclasses: renderMyClasses, students: renderStudents, payments: renderPayments }[state.view] || renderHome;
+               courses: renderCourses, conflicts: renderConflicts, approvals: renderApprovals, availability: renderAvailability, submissions: renderSubmissions, reports: renderReports, org: renderOrg, settings: renderSettings, myclasses: renderMyClasses, students: renderStudents, payments: renderPayments, examinees: renderExaminees }[state.view] || renderHome;
   const banner = !shared ? `<div class="banner">This copy is not connected to claude.ai, so bookings made here are not saved. Open the page on claude.ai to schedule.</div>`
     : dbStale ? `<div class="banner">The database has not been updated for this version of the page, so bookings can't be saved yet. ${isAdmin() ? "Run supabase/setup.sql once in the Supabase SQL Editor, then reload this page." : "Ask the Registrar to update the database."}</div>` : "";
   const next = page.cloneNode(false);           // the new version, built off-screen
@@ -3056,6 +3094,96 @@ document.addEventListener("change", (ev) => {
 });
 document.addEventListener("input", (ev) => {
   if (ev.target.id === "paySearch") { state.paySearch = ev.target.value; $("payFound").innerHTML = payFound(state.payPeriod); }
+});
+
+// ===== Examinees: the exam permits of an instructor's students =====
+// Every student of the class is listed: those with a permit (paid at the Office of the Treasurer) and those without.
+// The instructor ticks who took the exam and signs; the signature shows on the student's e-permit.
+const exm = { periods: {}, roster: {}, students: {}, permits: {}, signed: {} };
+function renderExaminees(page) {
+  const key = myFaculty();
+  const mine = DATA.classes.filter((c) => teacherOf(c)?.key === key)
+    .sort((a, b) => a.course.localeCompare(b.course, undefined, { numeric: true }) || numSort(a.section, b.section));
+  const today = phToday();
+  const period = state.exmPeriod || (exm.periods.prelim?.exam_end && exm.periods.prelim.exam_end < today ? "midterm" : "prelim");
+  state.exmPeriod = period;
+  if (!mine.some((c) => c.id === state.exmClass)) state.exmClass = mine[0]?.id || null;
+  const cls = mine.find((c) => c.id === state.exmClass);
+  const ex = exm.periods[period] || {};
+  const dates = ex.exam_start ? `${dayLabel(ex.exam_start, { month: "long", day: "numeric" })}${ex.exam_end && ex.exam_end !== ex.exam_start ? ` to ${dayLabel(ex.exam_end, { month: "long", day: "numeric" })}` : ""}` : "dates not set yet";
+  const list = (cls ? exm.roster[cls.id] || [] : []).map((u) => exm.students[u]).filter((x) => x && x.status === "approved")
+    .sort((a, b) => (a.sex === b.sex ? 0 : a.sex === "Male" ? -1 : 1) || stuName(a).localeCompare(stuName(b), undefined, { numeric: true }));
+  const permitOf = (x) => exm.permits[`${x.user_id}|${period}`];
+  const sigOf = (x) => cls && exm.signed[`${cls.id}|${x.user_id}|${period}`];
+  const withPermit = list.filter(permitOf), signed = list.filter(sigOf);
+  const canTick = withPermit.filter((x) => !sigOf(x));
+  state.exmPick = new Set([...(state.exmPick || [])].filter((u) => canTick.some((x) => x.user_id === u)));
+  const when = (iso) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const rows = list.map((x, i) => { const p = permitOf(x), g = sigOf(x);
+    return `<tr class="${p ? "" : "noperm"}"><td>${p && !g ? `<input type="checkbox" data-exmpick="${esc(x.user_id)}"${state.exmPick.has(x.user_id) ? " checked" : ""} aria-label="Took the exam: ${esc(stuName(x))}">` : ""}</td>
+      <td class="num">${i + 1}</td><td class="mono">${esc(x.student_no || "")}</td><td><b>${esc(stuName(x))}</b></td>
+      <td>${p ? `<span class="chip good">Permit</span> <span class="mono small">${esc(p)}</span>` : `<span class="chip bad">No permit</span>`}</td>
+      <td>${g ? `<span class="chip info">Signed</span> <span class="small muted">${esc(when(g.signed_at))}</span> <button type="button" class="btn link" data-exmundo="${esc(x.user_id)}">Undo</button>`
+        : p ? `<span class="muted small">Not signed</span>` : `<span class="muted small">Cannot take the exam</span>`}</td></tr>`; }).join("");
+  page.innerHTML = `${head("Examinees", "Your students and their exam permits. Students pay at the Office of the Treasurer to get a permit. Tick the students who took the exam, then sign.")}
+    <div class="card" style="gap:12px"><div class="exmbar">
+      <div class="pills">${Object.entries(PERIOD_NAME).map(([k, l]) => `<button type="button" class="pill" data-exmperiod="${k}" aria-pressed="${k === period}">${l}</button>`).join("")}</div>
+      <label class="form stusel">Class<select id="exmClassSel">${mine.map((c) => `<option value="${esc(c.id)}"${c.id === state.exmClass ? " selected" : ""}>${esc(c.course)} · ${esc(c.section)}</option>`).join("")}</select></label>
+      <form class="form exmcheck" id="permitCheck"><label>Check a permit<input id="permitNo" placeholder="Permit no., for example PR-7K2Q9XWD" autocomplete="off"></label><button type="submit" class="btn">Check</button></form></div></div>
+    ${!mine.length ? `<div class="card"><p class="empty" style="margin:0">No classes are assigned to you yet.</p></div>` : `
+    <div class="paystats"><div class="card"><span class="small muted">${PERIOD_NAME[period]} exam</span><b>${esc(dates)}</b></div>
+      <div class="card"><span class="small muted">With a permit</span><b>${withPermit.length} of ${list.length}</b></div>
+      <div class="card"><span class="small muted">Signed</span><b>${signed.length} of ${withPermit.length}</b></div></div>
+    <div class="card"><div class="headrow"><h2 style="margin:0">${esc(cls.course)} ${esc(DATA.courses[cls.course]?.title || "")} · ${esc(cls.section)}</h2>
+        <div class="actions"><button type="button" class="btn" data-exmall="1"${canTick.length ? "" : " disabled"}>Tick all with a permit</button>
+        <button type="button" class="btn primary" data-exmsign="1"${state.exmPick.size ? "" : " disabled"}>Sign${state.exmPick.size ? ` (${state.exmPick.size})` : ""}</button></div></div>
+      ${list.length ? `<div class="scroll"><table class="exmtable"><thead><tr><th>Took the exam</th><th class="num">#</th><th>Student no.</th><th>Name</th><th>Permit</th><th>Signature</th></tr></thead><tbody>${rows}</tbody></table></div>`
+        : `<p class="empty" style="margin:0">No students are enrolled in this class yet.</p>`}</div>`}`;
+}
+// The permit check: what the QR code on an e-permit opens, or a permit number typed on the Examinees page.
+async function openPermit(code) {
+  const el = $("studentPanel");
+  el.hidden = false;
+  el.innerHTML = `<div class="dialog" role="dialog" aria-modal="true"><p class="muted">Checking permit ${esc(code)}…</p></div>`;
+  const { data, error } = await sb.rpc("verify_permit", { p_code: code });
+  if (error) { el.innerHTML = `<div class="dialog" role="dialog" aria-modal="true"><p class="msg bad" style="margin:0">${esc(sbMessage(error))}</p><div class="actions"><button type="button" class="btn" data-studo="close">Close</button></div></div>`; return; }
+  const p = data, ok = p && p.status === "approved";
+  const when = (iso) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  el.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pmTitle">
+    <div class="pmstatus ${ok ? "ok" : "bad"}"><b id="pmTitle">${ok ? "&#10003; Valid permit" : "&#10007; No valid permit"}</b><span>${ok ? `${esc(PERIOD_NAME[p.period])} exam · Permit no. <span class="mono">${esc(p.permit_no)}</span>` : `No permit has the number ${esc(code.toUpperCase())}. Ask the student to see the ${"Office of the Treasurer"}.`}</span></div>
+    ${ok ? `<dl class="stufacts"><dt>Name</dt><dd><b>${esc(p.name)}</b></dd><dt>Student no.</dt><dd class="mono">${esc(p.student_no)}</dd>
+      <dt>Program</dt><dd>${esc(p.program)} · ${ORDINAL[p.year_level]} Year · ${esc(p.section)}</dd><dt>Cleared</dt><dd>${esc(stuDate(p.paid_at))}</dd></dl>
+      <p class="small muted" style="margin:0">Compare the name and number with the student's ID.</p>
+      <div class="scroll"><table><thead><tr><th>Subject</th><th>Instructor</th><th>Signature</th></tr></thead><tbody>
+        ${p.classes.map((c) => `<tr><td><b>${esc(c.course)}</b></td><td>${esc(c.teacher || "To be announced")}</td>
+          <td>${c.signed_at ? `<span class="chip info">Signed</span> <span class="small muted">${esc(when(c.signed_at))}</span>` : c.mine ? `<button type="button" class="btn primary" data-psign="${esc(c.class_id)}" data-uid="${esc(p.user_id)}" data-period="${esc(p.period)}" data-code="${esc(p.permit_no)}">Sign</button>` : `<span class="muted small">Not signed</span>`}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    <div class="actions"><button type="button" class="btn" data-studo="close">Close</button></div></div>`;
+}
+document.addEventListener("click", async (ev) => {
+  const t = ev.target.closest("[data-exmperiod], [data-exmall], [data-exmsign], [data-exmundo], [data-psign]");
+  if (!t || t.disabled) return;
+  const ds = t.dataset;
+  if (ds.exmperiod) { state.exmPeriod = ds.exmperiod; state.exmPick = new Set(); render(); return; }
+  if (ds.exmall) { document.querySelectorAll("[data-exmpick]").forEach((b) => state.exmPick.add(b.dataset.exmpick)); render(); return; }
+  t.disabled = true;
+  let res;
+  if (ds.exmsign) res = await sb.rpc("sign_exam", { p_class: state.exmClass, p_period: state.exmPeriod, p_users: [...state.exmPick] });
+  else if (ds.exmundo) res = await sb.rpc("unsign_exam", { p_class: state.exmClass, p_period: state.exmPeriod, p_user: ds.exmundo });
+  else res = await sb.rpc("sign_exam", { p_class: ds.psign, p_period: ds.period, p_users: [ds.uid] });
+  if (res.error) { t.disabled = false; toast(sbMessage(res.error)); return; }
+  if (ds.exmsign) { toast(`Signed ${res.data} permit${res.data === 1 ? "" : "s"}.`); state.exmPick = new Set(); }
+  await sbLoad.examinees(); render();
+  if (ds.psign) { toast("Signed."); openPermit(ds.code); }
+});
+document.addEventListener("change", (ev) => {
+  if (ev.target.id === "exmClassSel") { state.exmClass = ev.target.value; state.exmPick = new Set(); render(); }
+  else if (ev.target.dataset?.exmpick) { const u = ev.target.dataset.exmpick; ev.target.checked ? state.exmPick.add(u) : state.exmPick.delete(u); render(); }
+});
+document.addEventListener("submit", (ev) => {
+  if (ev.target.id !== "permitCheck") return;
+  ev.preventDefault();
+  const code = $("permitNo").value.trim();
+  if (code) openPermit(code);
 });
 
 // ===== Courses =====

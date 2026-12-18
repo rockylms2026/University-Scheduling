@@ -23,6 +23,7 @@ SUPABASE_DIR = ROOT / "supabase"
 SUPABASE_JS = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"
 CONFIG_PATH = SUPABASE_DIR / "config.json"
 PORTAL_TEMPLATE = Path(__file__).resolve().parent / "portal_template.html"
+QRCODE_JS = Path(__file__).resolve().parent / "vendor" / "qrcode.js"
 
 # The version of the database setup this page needs. Raise it whenever schema.sql changes something the
 # page relies on: setup.sql records it as its last step, and the page asks the Registrar to run setup.sql
@@ -31,7 +32,7 @@ PORTAL_TEMPLATE = Path(__file__).resolve().parent / "portal_template.html"
 #   2  programs removed, one section per year level: the schedule starts over once (schema.sql)
 #   3  students and enrollments (the student portal: sign-up, approval by the chair and the Registrar)
 #   4  an account for every faculty member (faculty_logins.sql makes their logins)
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 
 def q(v) -> str:
@@ -299,7 +300,9 @@ def write_web(uni: University, semester: int = 1) -> list[Path]:
             .replace('/*__SEAL__*/""', json.dumps(seal_data_url()))
             .replace("/*__BACKEND__*/null", backend)
             .replace('/*__BUILD__*/""', json.dumps(build_label()))
-            .replace("<!--__SUPABASE_JS__-->", f'<script src="{SUPABASE_JS}"></script>'))
+            .replace("<!--__SUPABASE_JS__-->", f'<script src="{SUPABASE_JS}"></script>')
+            # QR codes on the e-permit: qrcode-generator by Kazuhiko Arase (MIT license), kept in scheduler/vendor.
+            .replace("<!--__QRCODE__-->", "<script>\n" + QRCODE_JS.read_text() + "\n</script>"))
     (WEB_DIR / "student").mkdir(exist_ok=True)
     (WEB_DIR / "student" / "index.html").write_text(page)
     return [WEB_DIR / "index.html", WEB_DIR / "student" / "index.html", SUPABASE_DIR / "seed.sql", SUPABASE_DIR / "setup.sql",

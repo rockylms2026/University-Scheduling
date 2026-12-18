@@ -400,6 +400,31 @@ expect("a visit today cannot be cancelled", False, "select cancel_visit('prelim'
 expect("a visit today cannot be moved", False, f"select book_visit('prelim', {D2}, 'am')", A, contains="today")
 expect("removing a visit day cancels its visits", True,
        f"select set_exam_period('prelim', {D0} + 20, {D0} + 22, array[{D2}]); select count(*) from visit_bookings", ADMIN, contains="0")
+# E-permits: a payment gives a permit number, and the instructor of each class signs for the students who took the exam.
+klass = one(f"select class_id from enrollments where user_id = '{UID(A)}' order by class_id limit 1")
+other = one(f"select class_id from enrollments where user_id = '{UID(A)}' order by class_id desc limit 1")
+psql(f"insert into teacher_changes (class_id, sem, teacher) values ('{klass}', 1, '{psy_fac}') on conflict (class_id) do update set teacher = excluded.teacher")
+psql(f"delete from teacher_changes where class_id = '{other}'")
+expect("an instructor cannot sign a student without a permit", True, f"select sign_exam('{klass}', 'prelim', array['{UID(A)}']::uuid[])", "teacher.psy@u.edu", contains="0")
+expect("a payment gives a permit number", True, f"select mark_paid('{UID(A)}', 'prelim', true); select permit_no from exam_payments where user_id = '{UID(A)}'", T, contains="PR-")
+permit = one(f"select permit_no from exam_payments where user_id = '{UID(A)}'")
+expect("the student sees their permit number", True, "select my_exams() -> 0 ->> 'permit_no'", A, contains=permit)
+expect("the instructor reads the payments of their students", True, "select count(*) from exam_payments", "teacher.psy@u.edu", contains="1")
+expect("an instructor cannot sign for a class they do not teach", False, f"select sign_exam('{other}', 'prelim', array['{UID(A)}']::uuid[])", "teacher.psy@u.edu")
+expect("a student cannot sign", False, f"select sign_exam('{klass}', 'prelim', array['{UID(A)}']::uuid[])", A)
+expect("the instructor signs the permit", True, f"select sign_exam('{klass}', 'prelim', array['{UID(A)}']::uuid[])", "teacher.psy@u.edu", contains="1")
+expect("the signature carries the instructor name", True, "select signed_name <> '' and signed_by = 'teacher.psy@u.edu' from exam_signatures", ADMIN, contains="t")
+expect("the student sees the signature", True, "select jsonb_array_length(my_exams() -> 0 -> 'signed')", A, contains="1")
+expect("a student cannot check permits", True, f"select coalesce(verify_permit('{permit}')::text, 'none')", A, contains="none")
+expect("an instructor checks a permit by its number", True,
+       f"select (verify_permit('{permit.lower()}') ->> 'student_no') || ' ' || (select count(*) from jsonb_array_elements(verify_permit('{permit}') -> 'classes') c where (c ->> 'mine')::boolean)",
+       "teacher.psy@u.edu", contains="2026-00001 1")
+expect("a made-up permit number finds nothing", True, "select coalesce(verify_permit('PR-00000000')::text, 'none')", "teacher.psy@u.edu", contains="none")
+expect("another instructor cannot remove the signature", False, f"select unsign_exam('{klass}', 'prelim', '{UID(A)}')", "chair.eco@u.edu")
+expect("the instructor removes the signature", True, f"select unsign_exam('{klass}', 'prelim', '{UID(A)}'); select count(*) from exam_signatures", "teacher.psy@u.edu", contains="0")
+psql(f"insert into exam_signatures (period, class_id, user_id, signed_by) values ('prelim', '{klass}', '{UID(A)}', 'x')")
+expect("taking a payment back removes its signatures", True,
+       f"select mark_paid('{UID(A)}', 'prelim', false); select count(*) from exam_signatures", T, contains="0")
 # Change of program: the Registrar makes the student inactive.
 expect("a chair cannot make a student inactive", False, f"select deactivate_student('{UID(A)}')", "chair.psy@u.edu")
 expect("the Registrar makes a student inactive after a change of program", True,
@@ -408,7 +433,7 @@ expect("the Registrar makes a student inactive after a change of program", True,
 expect("the record of an inactive student stays", True, f"select student_no from students where user_id = '{UID(A)}'", ADMIN, contains="2026-00001")
 expect("an inactive student cannot register again", False, reg("ABC", 2), A, contains="already registered")
 expect("an inactive student reads no classes", True, "select count(*) from classes", A, contains="0")
-expect("the setup version is recorded", True, "select schema_version >= 6 from settings", contains="t")
+expect("the setup version is recorded", True, "select schema_version >= 7 from settings", contains="t")
 
 print(f"\n{len(failures)} failed" if failures else "\nAll access rules behave as intended.")
 sys.exit(1 if failures else 0)

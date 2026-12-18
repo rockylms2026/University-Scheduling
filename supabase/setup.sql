@@ -805,6 +805,23 @@ create table if not exists public.exam_payments (
   primary key (user_id, period)
 );
 
+-- The e-permit: a payment gives the student a permit number, for example PR-7K2Q9XWD (Prelim) or MT-... (Midterm).
+-- The number is random, so it cannot be guessed. The QR code on the permit carries it.
+alter table public.exam_payments add column if not exists permit_no text;
+update public.exam_payments set permit_no = upper(case period when 'prelim' then 'PR-' else 'MT-' end
+  || substr(md5(random()::text || user_id::text || clock_timestamp()::text), 1, 8)) where permit_no is null;
+create unique index if not exists exam_payments_permit on public.exam_payments (permit_no);
+-- An instructor signs the permit of each student who took the exam of their class.
+create table if not exists public.exam_signatures (
+  period      text not null references public.exam_periods(period) on delete cascade,
+  class_id    text not null references public.classes(id) on delete cascade,
+  user_id     uuid not null references public.students(user_id) on delete cascade,
+  signed_by   text not null,
+  signed_name text not null default '',
+  signed_at   timestamptz not null default now(),
+  primary key (period, class_id, user_id)
+);
+
 -- Today in the Philippines (the database clock runs on UTC).
 create or replace function public.ph_today() returns date
 language sql stable as $$ select (now() at time zone 'Asia/Manila')::date $$;
@@ -899,12 +916,54 @@ begin
     raise exception 'This student is not enrolled.';
   end if;
   if p_paid then
-    insert into public.exam_payments (user_id, period, paid_by) values (p_uid, p_period, (public.my_staff()).email)
+    insert into public.exam_payments (user_id, period, paid_by, permit_no) values (p_uid, p_period, (public.my_staff()).email,
+      upper(case p_period when 'prelim' then 'PR-' else 'MT-' end || substr(md5(random()::text || p_uid::text || clock_timestamp()::text), 1, 8)))
     on conflict (user_id, period) do nothing;
   else
     delete from public.exam_payments p where p.user_id = p_uid and p.period = p_period;
+    delete from public.exam_signatures x where x.user_id = p_uid and x.period = p_period;
   end if;
 end $$;
+
+-- An instructor signs for the students of their class who took the exam. Only students with a permit can be signed.
+create or replace function public.sign_exam(p_class text, p_period text, p_users uuid[]) returns int
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if not public.teaches(p_class) then raise exception 'You can sign only for the classes you teach.'; end if;
+  if p_period not in ('prelim', 'midterm') then raise exception 'Unknown exam.'; end if;
+  insert into public.exam_signatures (period, class_id, user_id, signed_by, signed_name)
+  select p_period, p_class, u, lower(auth.jwt() ->> 'email'), coalesce((select f.name from public.faculty f where f.key = public.my_faculty_key()), '')
+  from unnest(coalesce(p_users, '{}'::uuid[])) u
+  where exists (select 1 from public.enrollments e where e.user_id = u and e.class_id = p_class)
+    and exists (select 1 from public.exam_payments p where p.user_id = u and p.period = p_period)
+  on conflict do nothing;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+create or replace function public.unsign_exam(p_class text, p_period text, p_user uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.teaches(p_class) then raise exception 'You can change only the classes you teach.'; end if;
+  delete from public.exam_signatures x where x.class_id = p_class and x.period = p_period and x.user_id = p_user;
+end $$;
+
+-- What staff see when they scan the QR code of a permit: whose permit it is, and the signature of each subject.
+create or replace function public.verify_permit(p_code text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('permit_no', p.permit_no, 'period', p.period, 'paid_at', p.paid_at, 'user_id', s.user_id,
+    'name', s.last_name || ', ' || s.first_name || coalesce(' ' || nullif(s.middle_name, ''), ''), 'student_no', s.student_no,
+    'program', s.program, 'year_level', s.year_level, 'section', s.section, 'status', s.status,
+    'classes', coalesce((select jsonb_agg(jsonb_build_object('class_id', c.id, 'course', c.course, 'teacher', f.name,
+        'mine', public.teaches(c.id), 'signed_name', x.signed_name, 'signed_at', x.signed_at) order by c.course)
+      from public.enrollments e join public.classes c on c.id = e.class_id
+      left join public.faculty f on f.key = public.class_teacher(c.id)
+      left join public.exam_signatures x on x.class_id = c.id and x.user_id = s.user_id and x.period = p.period
+      where e.user_id = s.user_id), '[]'::jsonb))
+  from public.exam_payments p join public.students s on s.user_id = p.user_id
+  where public.has_role() and p.permit_no = upper(trim(p_code))
+$$;
 
 -- What the Student Portal shows about the exams: the dates, the open visit days with seats left, the booking and the payment.
 create or replace function public.my_exams() returns jsonb
@@ -912,6 +971,9 @@ language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(jsonb_build_object(
       'period', e.period, 'exam_start', e.exam_start, 'exam_end', e.exam_end,
       'paid_at', (select p.paid_at from public.exam_payments p where p.user_id = s.user_id and p.period = e.period),
+      'permit_no', (select p.permit_no from public.exam_payments p where p.user_id = s.user_id and p.period = e.period),
+      'signed', coalesce((select jsonb_agg(jsonb_build_object('class_id', x.class_id, 'name', x.signed_name, 'at', x.signed_at))
+        from public.exam_signatures x where x.user_id = s.user_id and x.period = e.period), '[]'::jsonb),
       'booking', (select jsonb_build_object('day', b.day, 'half', b.half) from public.visit_bookings b where b.user_id = s.user_id and b.period = e.period),
       'days', coalesce((select jsonb_agg(jsonb_build_object('day', v.day,
           'am', 25 - (select count(*) from public.visit_bookings b where b.day = v.day and b.half = 'am'),
@@ -940,6 +1002,7 @@ alter table public.exam_periods    enable row level security;
 alter table public.visit_days      enable row level security;
 alter table public.visit_bookings  enable row level security;
 alter table public.exam_payments   enable row level security;
+alter table public.exam_signatures enable row level security;
 
 drop policy if exists read_faculty on public.faculty;
 create policy read_faculty on public.faculty for select to authenticated using (public.has_role());
@@ -1021,12 +1084,16 @@ create policy read_visit_days on public.visit_days for select to authenticated u
 drop policy if exists read_visit_bookings on public.visit_bookings;
 create policy read_visit_bookings on public.visit_bookings for select to authenticated using (user_id = auth.uid() or public.can_mark_paid());
 drop policy if exists read_exam_payments on public.exam_payments;
-create policy read_exam_payments on public.exam_payments for select to authenticated using (user_id = auth.uid() or public.can_mark_paid());
+create policy read_exam_payments on public.exam_payments for select to authenticated
+  using (user_id = auth.uid() or public.can_mark_paid() or public.teaches_student(user_id));
+drop policy if exists read_exam_signatures on public.exam_signatures;
+create policy read_exam_signatures on public.exam_signatures for select to authenticated
+  using (user_id = auth.uid() or public.teaches(class_id) or public.can_mark_paid() or public.is_admin());
 
 grant usage on schema public to authenticated;
 revoke update on public.faculty from authenticated;
 grant update (specialization) on public.faculty to authenticated;
-grant select on public.exam_periods, public.visit_days, public.visit_bookings, public.exam_payments to authenticated;
+grant select on public.exam_periods, public.visit_days, public.visit_bookings, public.exam_payments, public.exam_signatures to authenticated;
 grant select on public.students, public.enrollments, public.faculty, public.classes, public.ge_requests, public.ge_decisions, public.submissions, public.instructor_requests to authenticated;
 grant select, insert, update, delete on public.staff, public.bookings, public.teacher_changes, public.ge_teachers to authenticated;
 grant select, update on public.settings to authenticated;
@@ -1044,7 +1111,7 @@ grant execute on function public.my_staff(), public.is_admin(), public.has_role(
   public.review_student(uuid, text, text, text), public.deactivate_student(uuid, text),
   public.ph_today(), public.is_treasurer(), public.can_mark_paid(), public.set_exam_period(text, date, date, date[]),
   public.visit_slots(text), public.book_visit(text, date, text), public.cancel_visit(text), public.mark_paid(uuid, text, boolean),
-  public.my_exams() to authenticated;
+  public.my_exams(), public.sign_exam(text, text, uuid[]), public.unsign_exam(text, text, uuid), public.verify_permit(text) to authenticated;
 revoke all on all tables in schema public from anon;
 -- The sign-up form asks which sections are full before the student has a login.
 grant usage on schema public to anon;
@@ -1086,6 +1153,7 @@ alter table public.instructor_requests replica identity full;
 alter table public.students replica identity full;
 alter table public.visit_bookings replica identity full;
 alter table public.exam_payments replica identity full;
+alter table public.exam_signatures replica identity full;
 do $$ begin
   begin alter publication supabase_realtime add table public.bookings; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.teacher_changes; exception when duplicate_object then null; end;
@@ -1102,6 +1170,7 @@ do $$ begin
   begin alter publication supabase_realtime add table public.exam_payments; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.visit_days; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.exam_periods; exception when duplicate_object then null; end;
+  begin alter publication supabase_realtime add table public.exam_signatures; exception when duplicate_object then null; end;
 end $$;
 
 
@@ -1751,4 +1820,4 @@ delete from public.ge_decisions where class_id in (select class_id from public.g
 delete from public.ge_requests where requested_by = 'setup';
 
 -- Last step: record the version of this setup, so the page knows the database is up to date.
-update public.settings set schema_version = 6 where id = 1;
+update public.settings set schema_version = 7 where id = 1;

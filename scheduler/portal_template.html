@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&display=swap">
 <!--__SUPABASE_JS__-->
+<!--__QRCODE__-->
 <style>
 /* The student portal. Signed out: one centred card under the university banner.
    Signed in: a white top bar with search, an icon menu on the left (Home, Student, Personal, Settings), a panel
@@ -143,6 +144,34 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .slot:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .slot[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 500; }
 .slot:disabled { background: var(--line2); color: var(--muted); cursor: default; }
+.visit.good { background: var(--good-soft); }
+.visit.good b { color: var(--good); }
+.phead .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.btn svg { vertical-align: -4px; }
+.permit { background: #fff; border: 1px solid var(--line); border-top: 6px solid var(--navy); border-radius: 14px; padding: 26px 30px; display: grid; gap: 18px; max-width: 920px; }
+.ptop { display: flex; align-items: center; gap: 14px; }
+.ptop b { display: block; color: var(--navy); font-size: 1.05rem; }
+.ptop span { font-size: .86rem; color: var(--muted); }
+.ptitle { text-align: center; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 12px 0; }
+.ptitle h2 { text-transform: uppercase; letter-spacing: .12em; font-size: 1.15rem; color: var(--navy); }
+.ptitle p { color: var(--muted); font-size: .9rem; }
+.pmid { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 24px; align-items: center; }
+.pwho { margin: 0; display: grid; gap: 6px; }
+.pwho div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 10px; }
+.pwho dt { color: var(--muted); font-size: .88rem; }
+.pwho dd { margin: 0; }
+.pqr { display: grid; justify-items: center; gap: 4px; }
+.pqr svg { width: 150px; height: 150px; }
+.pqr span { font-size: .74rem; color: var(--muted); }
+.live { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--good-soft); color: var(--good); border-radius: 10px; padding: 10px 14px; font-size: .9rem; }
+.live i { width: 10px; height: 10px; border-radius: 50%; background: var(--good); animation: pulse 1.6s ease-in-out infinite; }
+.live .grow { flex: 1; }
+@keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(27, 110, 64, .5); } 50% { box-shadow: 0 0 0 6px rgba(27, 110, 64, 0); } }
+@media (prefers-reduced-motion: reduce) { .live i { animation: none; } }
+.ptable td { vertical-align: middle; }
+.ptable td.mono { white-space: nowrap; }
+.signed { color: var(--good); font-weight: 500; }
+.pfoot { font-size: .82rem; color: var(--muted); }
 .hc .hh { display: grid; grid-template-columns: 40px 1fr; gap: 12px; align-items: start; }
 .hc .hh svg { color: var(--accent); margin-top: 2px; }
 .hc .hh p { color: var(--muted); font-size: .9rem; }
@@ -296,6 +325,11 @@ i.major { background: #1f3f74; } i.ge { background: #8a93a1; }
   .two { grid-template-columns: 1fr; }
   .cor { padding: 18px; }
   .cor .who { grid-template-columns: 1fr; }
+  .permit { padding: 18px 16px; }
+  .pmid { grid-template-columns: 1fr; justify-items: center; }
+  .pwho { width: 100%; }
+  .pwho div { grid-template-columns: 100px minmax(0, 1fr); }
+  .ptable th:nth-child(2), .ptable td:nth-child(2) { display: none; }
   .wide-only { display: none; }
 }
 @media print {
@@ -303,7 +337,7 @@ i.major { background: #1f3f74; } i.ge { background: #8a93a1; }
   .topbar, .rail, .side, .phead, .tabs, .foot, .noprint { display: none !important; }
   .shell { display: block; padding: 0; }
   .main { padding: 0; }
-  .cor { border: 0; padding: 0; }
+  .cor, .permit { border: 0; padding: 0; }
   .cor .who { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wide-only { display: table-cell !important; }
 }
@@ -354,6 +388,7 @@ const IC = {
   people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-6 6.5-6s5.9 2.4 6.5 6M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c2 .8 3.2 2.8 3.5 5.7"/>',
   calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   exam: '<path d="M6 3.5h12a.5.5 0 0 1 .5.5v16a.5.5 0 0 1-.5.5H6a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5z"/><path d="M9 8h6M9 11.5h6M9 15l1.5 1.5L14 13"/>',
+  permit: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M7 9h5M7 12.5h4"/><rect x="14" y="9" width="3.5" height="3.5" rx=".3"/><path d="M7 16h10"/>',
   print: '<path d="M7 9V3.5h10V9M7 17H5a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 5 9h14a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 19 17h-2"/><rect x="7" y="14" width="10" height="6.5" rx=".5"/>',
 };
 const icon = (k, n) => svg(IC[k], n);
@@ -361,7 +396,7 @@ const icon = (k, n) => svg(IC[k], n);
 // ---------- pages ----------
 const GROUPS = {
   home: { label: "Home", icon: "home", pages: ["home"] },
-  student: { label: "Academics", rail: "Student", icon: "student", pages: ["schedule", "registration", "courses", "exams", "load"] },
+  student: { label: "Academics", rail: "Student", icon: "student", pages: ["schedule", "registration", "courses", "exams", "permit", "load"] },
   personal: { label: "Personal", icon: "personal", pages: ["profile", "account"] },
 };
 const PAGES = {
@@ -370,13 +405,14 @@ const PAGES = {
   registration: { label: "Registration", icon: "register", note: "This semester and the next" },
   courses: { label: "Courses and Grades", icon: "courses", note: "Your grades for each course", needs: true },
   exams: { label: "Exams and Payment", icon: "exam", note: "Book your visit to the Treasurer before exams", needs: true },
+  permit: { label: "E-Permit", icon: "permit", note: "Your exam permit to show your instructor", needs: true },
   load: { label: "Study Load (COR)", icon: "load", note: "Certificate of registration to print", needs: true },
   profile: { label: "My Profile", icon: "personal", note: "Your details" },
   account: { label: "Account and Password", icon: "key", note: "Change your password" },
 };
 const groupOf = (p) => Object.keys(GROUPS).find((g) => GROUPS[g].pages.includes(p)) || "home";
 
-let exams = [], examEdit = null;
+let exams = [], examEdit = null, permitFor = null;
 let sb = null, session = null, student = null, portal = null, info = { school_year: null, semester: null, full: [] };
 let flash = null, editing = false, sideOpen = localStorage.getItem("laucv-side") !== "closed", menuOpen = false, schedMode = "week", searchOn = 0;
 const approved = () => student?.status === "approved";
@@ -607,7 +643,8 @@ function viewHome() {
       <div><b>${chair ? esc(chair.name) : `Chair, Department of ${esc(s.department)}`}</b><span>Department Chair, ${esc(s.department)}${chair ? ` · <a href="mailto:${esc(chair.email)}">${esc(chair.email)}</a>` : ""}</span></div></div>` : ""}
     <div class="contact"><div class="av">${icon("register", 20)}</div><div><b>${esc(REGISTRAR)}</b><span>Registration, records, study load and grades</span></div></div>
     <div class="contact"><div class="av">${icon("exam", 20)}</div><div><b>${esc(TREASURER)}</b><span>Accounts and exam payments</span></div></div></div>`;
-  const examLink = nx && !nx.paid_at && !nx.booking && openDays(nx).length ? link("Book a visit", "exams") : link("View exams and payment", "exams");
+  const examLink = nx && nx.permit_no ? `<button type="button" data-permit="${nx.period}" data-go="permit">Show my e-permit</button>`
+    : nx && !nx.paid_at && !nx.booking && openDays(nx).length ? link("Book a visit", "exams") : link("View exams and payment", "exams");
   return `${head(`${hello}${s ? `, ${s.first_name.split(" ")[0]}` : ""}`, esc(new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })))}
     ${approved() ? `<div class="idcard"><span>${esc(term())}</span><div class="no">${esc(s.student_no)}</div><div class="nm">${esc(s.last_name)}, ${esc(s.first_name)} ${esc(s.middle_name)}</div>
       <span>${esc(DATA.programs[s.program]?.name || s.program)} · ${ORD[s.year_level]} Year · Section ${esc(s.section)}</span></div>` : ""}
@@ -665,7 +702,9 @@ function viewExams() {
       <li class="${paid ? "done" : booked && !missed(e) ? "now" : ""}"><i>${paid ? "&#10003;" : "2"}</i><div><b>Pay at the ${esc(TREASURER)}</b><span>Go on your day and settle your account. Bring your student number, ${esc(student.student_no)}.</span></div></li>
       <li class="${paid ? "done" : ""}"><i>${paid ? "&#10003;" : "3"}</i><div><b>Cleared for the exam</b><span>${paid ? `Paid ${esc(fmtDate(e.paid_at))}. You may take the ${esc(name)} exam.` : "The Treasurer marks you paid, and it shows here."}</span></div></li></ol>`;
     let visit = "";
-    if (paid) visit = `<p class="msg good">You are cleared for the ${esc(name)} exam.</p>`;
+    if (paid) visit = `<div class="visit good"><div><span class="muted small">Permit no. <span class="mono">${esc(e.permit_no || "")}</span></span><b>You are cleared for the ${esc(name)} exam.</b>
+        <span>${(e.signed || []).length} of ${(portal?.classes || []).length} subjects signed</span></div>
+        <div class="row"><button type="button" class="btn primary" data-permit="${e.period}" data-go="permit">Show my e-permit</button></div></div>`;
     else if (booked && !missed(e) && examEdit !== e.period) visit = `<div class="visit"><div><span class="muted small">Your visit</span><b>${esc(dayLabel(booked.day, true))}</b><span>${esc(HALF_NAME[booked.half])}, ${esc(HALF_TIME[booked.half])}${today ? " · Today" : ""}</span></div>
         ${today ? `<p class="small muted">Your visit is today, so it can no longer be changed.</p>` : `<div class="row"><button type="button" class="btn" data-exedit="${e.period}">Change</button><button type="button" class="btn link" data-excancel="${e.period}">Cancel visit</button></div>`}</div>`;
     else {
@@ -803,7 +842,49 @@ function viewAccount() {
       <p class="msg bad" id="formMsg" hidden></p><div><button class="btn primary" type="submit">Save password</button></div></form></div>
     <div class="card narrow"><h2>Sign out</h2><p class="muted small">Sign out when you use a shared computer.</p><div><button type="button" class="btn" data-act="signout">Sign out</button></div></div>`;
 }
-const VIEW = { home: viewHome, schedule: viewSchedule, registration: viewRegistration, courses: viewCourses, exams: viewExams, load: viewLoad, profile: viewProfile, account: viewAccount };
+// ---------- E-Permit ----------
+// One permit for each exam, with every subject. Each instructor signs their own subject in the staff app.
+// The QR code opens the permit check on the staff page; the moving clock shows it is the live page, not a picture.
+function permitUrl(code) { return new URL("../", location.href).href.replace(/[#?].*$/, "") + "#permit=" + encodeURIComponent(code); }
+function qrSvg(text) {
+  if (typeof qrcode !== "function") return "";
+  const q = qrcode(0, "M"); q.addData(text); q.make();
+  return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true, alt: "QR code of this permit" });
+}
+const liveTime = () => new Date().toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" });
+setInterval(() => { const el = document.getElementById("liveClock"); if (el) el.textContent = liveTime(); }, 1000);
+function viewPermit() {
+  if (!approved()) return locked("E-Permit");
+  const paid = ORDER.map((k) => exams.find((e) => e.period === k)).filter((e) => e && e.permit_no);
+  let e = paid.find((x) => x.period === permitFor) || (nextExam()?.permit_no ? nextExam() : paid[paid.length - 1]);
+  if (!e) return `${head("E-Permit", "Your exam permit")}<div class="card narrow"><p>You get your e-permit once the ${esc(TREASURER)} marks you paid for the exam.</p>
+    <p><button type="button" class="linkbtn" data-go="exams">Book a visit to the ${esc(TREASURER)}</button></p></div>`;
+  const s = student, cls = portal?.classes || [];
+  const sig = Object.fromEntries((e.signed || []).map((x) => [x.class_id, x]));
+  const signedN = cls.filter((c) => sig[c.id]).length;
+  const when = (iso) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const pick = paid.length > 1 ? `<div class="seg noprint" role="group" aria-label="Exam">${paid.map((x) => `<button type="button" data-permit="${x.period}" aria-pressed="${x === e}">${PERIOD_NAME[x.period]}</button>`).join("")}</div>` : "";
+  return `${head("E-Permit", "Show this to your instructor on exam day. Each instructor signs your permit for their subject.",
+      `<div class="row noprint">${pick}<button type="button" class="btn" data-act="print">${icon("print", 18)} Print</button></div>`)}
+    <article class="permit">
+      <div class="ptop">${SEAL ? `<img src="${SEAL}" alt="" width="56" height="56">` : ""}<div><b>${esc(UNIVERSITY)}</b><span>${esc(TREASURER)}</span></div></div>
+      <div class="ptitle"><h2>Examination Permit</h2><p>${esc(PERIOD_NAME[e.period])} Examination · ${esc(term())}${e.exam_start ? ` · ${esc(examDates(e))}` : ""}</p></div>
+      <div class="pmid">
+        <dl class="pwho"><div><dt>Name</dt><dd><b>${esc(s.last_name)}, ${esc(s.first_name)} ${esc(s.middle_name)}</b></dd></div>
+          <div><dt>Student no.</dt><dd class="mono">${esc(s.student_no)}</dd></div>
+          <div><dt>Program</dt><dd>${esc(DATA.programs[s.program]?.name || s.program)}</dd></div>
+          <div><dt>Year and section</dt><dd>${ORD[s.year_level]} Year · ${esc(s.section)}</dd></div>
+          <div><dt>Permit no.</dt><dd class="mono"><b>${esc(e.permit_no)}</b></dd></div></dl>
+        <div class="pqr">${qrSvg(permitUrl(e.permit_no))}<span>Scan to check</span></div>
+      </div>
+      <div class="live noprint"><i></i><b>Valid</b><span>Cleared ${esc(fmtDate(e.paid_at))}</span><span class="grow"></span><span id="liveClock" class="mono">${esc(liveTime())}</span></div>
+      <div class="scroll"><table class="ptable"><thead><tr><th>Code</th><th>Descriptive title</th><th>Instructor</th><th>Signature</th></tr></thead><tbody>
+        ${cls.map((c) => { const x = sig[c.id]; return `<tr><td class="mono">${esc(c.course)}</td><td>${esc(DATA.courses[c.course]?.title || "")}</td><td>${esc(c.teacher || "To be announced")}</td>
+          <td>${x ? `<span class="signed">&#10003; Signed</span><span class="sub">${esc(x.name || "Instructor")}, ${esc(when(x.at))}</span>` : `<span class="muted">Not yet signed</span>`}</td></tr>`; }).join("")}</tbody></table></div>
+      <p class="pfoot">${signedN} of ${cls.length} subjects signed. This permit is valid only for the student named above. Scan the code to check it.</p>
+    </article>`;
+}
+const VIEW = { home: viewHome, permit: viewPermit, schedule: viewSchedule, registration: viewRegistration, courses: viewCourses, exams: viewExams, load: viewLoad, profile: viewProfile, account: viewAccount };
 
 // ---------- search: pages and your classes ----------
 function hits(q) {
@@ -858,6 +939,8 @@ async function enter() {
 document.addEventListener("click", async (ev) => {
   if (menuOpen && !ev.target.closest(".menu")) { menuOpen = false; const pop = document.querySelector(".menu .pop"); if (pop) pop.hidden = true; }
   if (!ev.target.closest(".search")) { const r = $("results"); if (r) r.hidden = true; }
+  const pf = ev.target.closest("[data-permit]");
+  if (pf) { permitFor = pf.dataset.permit; if (!pf.dataset.go) { render(); return; } }
   const g = ev.target.closest("[data-go]");
   if (g) { menuOpen = false; editing = false; go(g.dataset.go); return; }
   const ex = ev.target.closest("[data-book], [data-excancel], [data-exedit]");
