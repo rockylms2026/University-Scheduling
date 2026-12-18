@@ -93,6 +93,8 @@ For a demo student, sign up on the Student Portal for AB Psychology. Then approv
 
 **December 2026 (version 10).** Grades. Teachers open a class on **My Classes** and type percentages (or INC or DRP) for the Prelim, the Midterm and the Finals. Each term is submitted on its own, approved by the head of the teacher's department (the chair, or the GE or RE coordinator) on **Grades**, and published by the Registrar. Only the Registrar unlocks grades, with a reason. Every change and step is kept in a history. Students see published grades, the final grade (the average of the three terms) and their GWA on **Courses and Grades**.
 
+**December 2026 (version 11).** A visit to the Treasurer before each exam. There are now three exams: the Prelim, the Midterm and the Finals. On **Exam Payments** the Registrar sets the dates of each exam and its own visit days, which must end before that exam. Students book one visit per exam, and can pay ahead for later exams in the same visit. A student who books the same half day for two exams takes one seat. The Treasurer's **Paid in full** button clears a student for all three exams at once, with three e-permits and no more visits. Visit days set in version 8 move to the Prelim. Visits booked before this version are removed, so students book again.
+
 When the data files change, run `python -m scheduler web`, then run the new `supabase/seed.sql` in the SQL Editor and redeploy (Vercel redeploys on every push).
 
 ## Checking the rules

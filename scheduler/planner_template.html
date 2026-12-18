@@ -1034,18 +1034,17 @@ const sbLoad = {
   payments: async () => {
     if (!canPay()) return;
     try {
-      const [periods, st, closed, visits, paid] = await Promise.all([sbAll(sb.from("exam_periods").select("*")), sbAll(sb.from("settings").select("visit_from, visit_until")),
-        sbAll(sb.from("visit_closed").select("day").order("day")), sbEvery(() => sb.from("visits").select("*").order("user_id")),
+      const [periods, closed, visits, paid] = await Promise.all([sbAll(sb.from("exam_periods").select("*")),
+        sbAll(sb.from("visit_closed").select("day").order("day")), sbEvery(() => sb.from("visits").select("*").order("user_id").order("period")),
         sbEvery(() => sb.from("exam_payments").select("*").order("user_id").order("period"))]);
       pay.periods = Object.fromEntries(periods.map((r) => [r.period, r]));
-      pay.window = { from: st[0]?.visit_from || null, until: st[0]?.visit_until || null };
       pay.closed = closed.map((r) => r.day); pay.visits = visits;
       pay.paid = Object.fromEntries(paid.map((r) => [`${r.user_id}|${r.period}`, r]));
       if (isTreasurer()) pay.students = await sbEvery(() => sb.from("students").select("user_id, student_no, last_name, first_name, middle_name, program, year_level, section, status")
         .eq("status", "approved").order("last_name").order("first_name").order("user_id"));
     } catch (e) {
       if (isNetDown(e)) throw e;
-      Object.assign(pay, { periods: {}, window: {}, closed: [], visits: [], paid: {} });     // a database older than version 8
+      Object.assign(pay, { periods: {}, closed: [], visits: [], paid: {} });     // a database older than version 11
     }
   },
   examinees: async () => {
@@ -3033,11 +3032,12 @@ document.addEventListener("click", async (ev) => {
 
 document.addEventListener("change", (ev) => { if (ev.target.id === "stuSecSel") { state.stuSection = ev.target.value; render(); } });
 // ===== Exam Payments: visits to the Office of the Treasurer =====
-// Before the Prelim and the Midterm a student settles their account at the Office of the Treasurer. The Registrar sets
-// the exam dates and a window of visit days, which can open months before the semester. Each student books one visit,
-// 25 in the morning and 25 in the afternoon of each day, and the Treasurer marks them paid for the Prelim, the Midterm, or both.
-const pay = { periods: {}, window: {}, closed: [], visits: [], paid: {}, students: [] };
-const PERIOD_NAME = { prelim: "Prelim", midterm: "Midterm" };
+// Before the Prelim, the Midterm and the Finals a student settles their account at the Office of the Treasurer. The Registrar
+// sets the date of each exam and the visit days before it, which can open months early. A student books a visit for each exam,
+// 25 in the morning and 25 in the afternoon of each day, and the Treasurer marks them paid. A student who pays in full is cleared
+// for every exam at once.
+const pay = { periods: {}, closed: [], visits: [], paid: {}, students: [] };
+const PERIOD_NAME = { prelim: "Prelim", midterm: "Midterm", finals: "Finals" };
 const HALF_NAME = { am: "Morning", pm: "Afternoon" };
 const HALF_TIME = { am: "8:00 AM to 12:00 NN", pm: "1:00 to 5:00 PM" };
 const VISIT_SEATS = 25;
@@ -3046,6 +3046,9 @@ const dayLabel = (d, opts = { weekday: "short", month: "short", day: "numeric" }
 const addDays = (d, n) => { const x = new Date(d + "T00:00:00"); x.setDate(x.getDate() + n); return x.toLocaleDateString("en-CA"); };
 const isSunday = (d) => new Date(d + "T00:00:00").getDay() === 0;
 const payStudentList = () => (isTreasurer() ? pay.students : students.filter((s) => s.status === "approved"));
+const paidFull = (uid) => Object.keys(PERIOD_NAME).some((k) => pay.paid[`${uid}|${k}`]?.full_payment);
+// The exam coming up: the first whose last day has not passed.
+const currentPeriod = (periods) => Object.keys(PERIOD_NAME).find((k) => !periods[k]?.exam_end || periods[k].exam_end >= phToday()) || "finals";
 // Every day the office takes visits: inside the window, not a Sunday, not closed.
 function openVisitDays(from, until, closed) {
   const out = [];
@@ -3053,83 +3056,92 @@ function openVisitDays(from, until, closed) {
   for (let d = from, n = 0; d <= until && n < 800; d = addDays(d, 1), n++) if (!isSunday(d) && !closed.has(d)) out.push(d);
   return out;
 }
-const examRange = (ex, year = true) => (ex?.exam_start ? `${dayLabel(ex.exam_start, { month: "long", day: "numeric" })}${ex.exam_end && ex.exam_end !== ex.exam_start
-  ? ` to ${dayLabel(ex.exam_end, { month: "long", day: "numeric", ...(year ? { year: "numeric" } : {}) })}` : ""}` : "Not set yet");
+const examRange = (ex, year = true) => (ex?.exam_start ? `${dayLabel(ex.exam_start, { month: "short", day: "numeric" })}${ex.exam_end && ex.exam_end !== ex.exam_start
+  ? ` to ${dayLabel(ex.exam_end, { month: "short", day: "numeric", ...(year ? { year: "numeric" } : {}) })}` : ""}` : "Not set yet");
 function payCell(s, period) {
   const paid = pay.paid[`${s.user_id}|${period}`];
+  if (paid?.full_payment) return `<span class="chip good">Paid</span>`;
   return paid ? `<span class="chip good">Paid</span> <button type="button" class="linkbtn small" data-paid="${esc(s.user_id)}" data-period="${period}" data-on="0">Undo</button>`
     : `<button type="button" class="btn primary" data-paid="${esc(s.user_id)}" data-period="${period}" data-on="1">Mark paid</button>`;
 }
-const payTable = (rows, first = "Visit") => `<div class="scroll"><table class="paytable"><thead><tr><th>${first}</th><th>Student no.</th><th>Name</th><th>Program and section</th><th>Prelim</th><th>Midterm</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+const fullCell = (s) => paidFull(s.user_id) ? `<span class="chip good">Paid in full</span> <button type="button" class="linkbtn small" data-paidfull="${esc(s.user_id)}" data-on="0">Undo</button>`
+  : `<button type="button" class="btn" data-paidfull="${esc(s.user_id)}" data-on="1">Paid in full</button>`;
+const payTable = (rows, first = "Visit") => `<div class="scroll"><table class="paytable"><thead><tr><th>${first}</th><th>Student no.</th><th>Name</th><th>Program and section</th>${Object.values(PERIOD_NAME).map((l) => `<th>${l}</th>`).join("")}<th>In full</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 const payRow = (s, visit) => `<tr><td>${visit}</td><td class="mono">${esc(s.student_no || "")}</td><td><b>${esc(stuName(s))}</b></td>
-  <td>${esc(s.program)} · ${esc(s.section)}</td><td>${payCell(s, "prelim")}</td><td>${payCell(s, "midterm")}</td></tr>`;
+  <td>${esc(s.program)} · ${esc(s.section)}</td>${Object.keys(PERIOD_NAME).map((k) => `<td>${payCell(s, k)}</td>`).join("")}<td>${fullCell(s)}</td></tr>`;
 function renderPayments(page) {
   const today = phToday();
   const enrolled = payStudentList();
   const reg = me.role === "registrar";
-  const win = pay.window || {};
   const closed = new Set(pay.closed);
-  const days = openVisitDays(win.from, win.until, closed);
-  const bookedDays = [...new Set(pay.visits.map((v) => v.day))];
-  const choices = [...new Set([...days, ...bookedDays])].sort();
+  const days = [...new Set(Object.keys(PERIOD_NAME).flatMap((k) => openVisitDays(pay.periods[k]?.visit_from, pay.periods[k]?.visit_until, closed)))];
+  const choices = [...new Set([...days, ...pay.visits.map((v) => v.day)])].sort();
   if (!choices.includes(state.payDay)) state.payDay = choices.find((d) => d >= today) || choices[choices.length - 1] || null;
   const paidN = (p) => enrolled.filter((s) => pay.paid[`${s.user_id}|${p}`]).length;
   let setup = "";
   if (reg) {
-    if (!state.payDraft) state.payDraft = { prelim: [pay.periods.prelim?.exam_start || "", pay.periods.prelim?.exam_end || ""],
-      midterm: [pay.periods.midterm?.exam_start || "", pay.periods.midterm?.exam_end || ""], from: win.from || "", until: win.until || "", closed: new Set(pay.closed) };
+    if (!state.payDraft) state.payDraft = { exams: Object.fromEntries(Object.keys(PERIOD_NAME).map((k) => [k, [pay.periods[k]?.exam_start || "", pay.periods[k]?.exam_end || ""]])),
+      win: Object.fromEntries(Object.keys(PERIOD_NAME).map((k) => [k, { from: pay.periods[k]?.visit_from || "", until: pay.periods[k]?.visit_until || "" }])), closed: new Set(pay.closed) };
     const dr = state.payDraft;
+    const wp = state.payWin || currentPeriod(pay.periods);
+    state.payWin = wp;
     const examCard = `<div class="card"><div class="cardhead"><h2>Exam dates</h2><span class="small muted">Set them before the semester starts</span></div>
-      ${Object.entries(PERIOD_NAME).map(([k, l]) => `<div class="form payform"><label>${l}: first day<input type="date" id="payStart_${k}" value="${esc(dr[k][0])}"></label>
-        <label>${l}: last day<input type="date" id="payEnd_${k}" value="${esc(dr[k][1])}"></label></div>`).join("")}
+      ${Object.entries(PERIOD_NAME).map(([k, l]) => `<div class="form payform"><label>${l}: first day<input type="date" id="payStart_${k}" value="${esc(dr.exams[k][0])}"></label>
+        <label>${l}: last day<input type="date" id="payEnd_${k}" value="${esc(dr.exams[k][1])}"></label></div>`).join("")}
       <div class="actions"><button type="button" class="btn primary" data-paysave="exams">Save exam dates</button></div></div>`;
+    const w = dr.win[wp], exStart = pay.periods[wp]?.exam_start;
     let cal = `<p class="small muted" style="margin:0">Type the first and the last visit day to see the calendar.</p>`;
-    if (dr.from && dr.until && dr.until >= dr.from) {
+    if (w.from && w.until && w.until >= w.from) {
       const months = [];
-      for (let m = dr.from.slice(0, 7); m <= dr.until.slice(0, 7) && months.length < 24; ) {
+      for (let m = w.from.slice(0, 7); m <= w.until.slice(0, 7) && months.length < 24; ) {
         months.push(m);
         const [y, mo] = m.split("-").map(Number);
         m = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`;
       }
-      const used = new Set(pay.visits.map((v) => v.day));
       cal = `<div class="paymonths">${months.map((m) => {
-        let d = `${m}-01` < dr.from ? dr.from : `${m}-01`;
+        let d = `${m}-01` < w.from ? w.from : `${m}-01`;
         while (new Date(d + "T00:00:00").getDay() !== 1) d = addDays(d, -1);           // the Monday of the first week shown
         const cells = [];
         for (; d.slice(0, 7) <= m; d = addDays(d, 1)) {
           if (isSunday(d)) continue;
-          if (d.slice(0, 7) !== m || d < dr.from || d > dr.until) { cells.push(`<i></i>`); continue; }
-          const n = pay.visits.filter((v) => v.day === d).length, open = !dr.closed.has(d);
+          if (d.slice(0, 7) !== m || d < w.from || d > w.until) { cells.push(`<i></i>`); continue; }
+          const n = new Set(pay.visits.filter((v) => v.day === d).map((v) => v.user_id + v.half)).size, open = !dr.closed.has(d);
           cells.push(`<button type="button" class="pill" data-paytoggle="${d}" aria-pressed="${open}"${d <= today ? " disabled" : ""} title="${esc(dayLabel(d, { weekday: "long", month: "long", day: "numeric" }))}: ${open ? "open" : "closed"}${n ? `, ${n} booked` : ""}">${Number(d.slice(8))}${n ? `<small>${n}</small>` : ""}</button>`);
         }
         return `<div class="paymonth"><h3>${esc(dayLabel(`${m}-01`, { month: "long", year: "numeric" }))}</h3><div class="paycal">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((x) => `<b>${x}</b>`).join("")}${cells.join("")}</div></div>`;
       }).join("")}</div>`;
-      const n = openVisitDays(dr.from, dr.until, dr.closed).length;
-      cal += `<p class="small muted" style="margin:0">${n} visit day${n === 1 ? "" : "s"} open: ${n * VISIT_SEATS * 2} seats for ${enrolled.length} enrolled students. Click a day to close it for a holiday, and click again to open it. Sundays are always closed.</p>`;
+      const n = openVisitDays(w.from, w.until, dr.closed).length;
+      cal += `<p class="small muted" style="margin:0">${n} visit day${n === 1 ? "" : "s"} open before the ${PERIOD_NAME[wp]}: ${n * VISIT_SEATS * 2} seats for ${enrolled.length} enrolled students. Click a day to close it for a holiday, and click again to open it. Sundays are always closed.</p>`;
     }
     const winCard = `<div class="card"><div class="cardhead"><h2>Visit days</h2><span class="small muted">Monday to Saturday, 25 seats each morning and afternoon</span></div>
-      <div class="form payform"><label>Visits from<input type="date" id="payFrom" value="${esc(dr.from)}"></label><label>Visits until<input type="date" id="payUntil" value="${esc(dr.until)}"></label></div>
+      <div class="pills">${Object.entries(PERIOD_NAME).map(([k, l]) => `<button type="button" class="pill" data-paywin="${k}" aria-pressed="${k === wp}">Before the ${l}</button>`).join("")}</div>
+      <div class="form payform"><label>Visits from<input type="date" id="payFrom" value="${esc(w.from)}"></label><label>Visits until<input type="date" id="payUntil" value="${esc(w.until)}"${exStart ? ` max="${addDays(exStart, -1)}"` : ""}></label></div>
+      ${exStart ? "" : `<p class="small muted" style="margin:0">Set the ${PERIOD_NAME[wp]} exam dates first, so the visit days end before the exam.</p>`}
       ${cal}
-      <div class="actions"><button type="button" class="btn primary" data-paysave="window">Save visit days</button></div></div>`;
+      <div class="actions"><button type="button" class="btn primary" data-paysave="window">Save ${PERIOD_NAME[wp]} visit days</button></div></div>`;
     setup = examCard + winCard;
   }
   const byId = Object.fromEntries(enrolled.map((s) => [s.user_id, s]));
-  const dayVisits = pay.visits.filter((v) => v.day === state.payDay && byId[v.user_id])
-    .sort((a, b) => a.half.localeCompare(b.half) || stuName(byId[a.user_id]).localeCompare(stuName(byId[b.user_id]), undefined, { numeric: true }));
-  const seats = (h) => pay.visits.filter((v) => v.day === state.payDay && v.half === h).length;
+  // A student who booked the same half day for two exams takes one seat and shows once.
+  const dayMap = new Map();
+  for (const v of pay.visits) if (v.day === state.payDay && byId[v.user_id]) {
+    const k = v.user_id + v.half;
+    if (!dayMap.has(k)) dayMap.set(k, { ...v, periods: [] });
+    dayMap.get(k).periods.push(v.period);
+  }
+  const dayVisits = [...dayMap.values()].sort((a, b) => a.half.localeCompare(b.half) || stuName(byId[a.user_id]).localeCompare(stuName(byId[b.user_id]), undefined, { numeric: true }));
+  const seats = (h) => dayVisits.filter((v) => v.half === h).length;
   const dayCard = `<div class="card"><div class="headrow"><label class="form stusel">Visit day<select id="payDaySel">${choices.length ? choices.map((d) => `<option value="${d}"${d === state.payDay ? " selected" : ""}>${esc(dayLabel(d, { weekday: "long", month: "long", day: "numeric", year: "numeric" }))}${d === today ? " (today)" : ""}</option>`).join("") : `<option>No visit days yet</option>`}</select></label>
       ${state.payDay ? `<p class="sub" style="margin:0">Morning ${seats("am")} of ${VISIT_SEATS} · Afternoon ${seats("pm")} of ${VISIT_SEATS}</p>` : ""}</div>
     ${!choices.length ? `<p class="empty" style="margin:0">${reg ? "Set the visit days above." : "The Registrar has not opened visit days yet."}</p>`
-      : dayVisits.length ? payTable(dayVisits.map((v) => payRow(byId[v.user_id], esc(HALF_NAME[v.half]))).join("")) : `<p class="empty" style="margin:0">No visits are booked on this day.</p>`}</div>`;
-  const find = `<div class="card"><div class="cardhead"><h2>Find a student</h2><span class="small muted">For students who come without a booking</span></div>
+      : dayVisits.length ? payTable(dayVisits.map((v) => payRow(byId[v.user_id], `${esc(HALF_NAME[v.half])}<div class="small muted">For the ${esc(Object.keys(PERIOD_NAME).filter((k) => v.periods.includes(k)).map((k) => PERIOD_NAME[k]).join(" and "))}</div>`)).join("")) : `<p class="empty" style="margin:0">No visits are booked on this day.</p>`}</div>`;
+  const find = `<div class="card"><div class="cardhead"><h2>Find a student</h2><span class="small muted">For students who come without a booking, or who pay in full</span></div>
     <label class="form"><input type="search" id="paySearch" placeholder="Name or student number" value="${esc(state.paySearch || "")}" autocomplete="off"></label>
     <div id="payFound">${payFound()}</div></div>`;
-  const winText = win.from ? `${dayLabel(win.from, { month: "short", day: "numeric" })} to ${dayLabel(win.until, { month: "short", day: "numeric", year: "numeric" })}` : "Not open yet";
-  page.innerHTML = `${head("Exam Payments", "Each student books one visit to the Office of the Treasurer, 25 in the morning and 25 in the afternoon of each visit day. When they settle their account, mark them paid for the Prelim, the Midterm, or both.")}
-    <div class="paystats"><div class="card"><span class="small muted">Prelim exam</span><b>${esc(examRange(pay.periods.prelim))}</b></div>
-      <div class="card"><span class="small muted">Midterm exam</span><b>${esc(examRange(pay.periods.midterm))}</b></div>
-      <div class="card"><span class="small muted">Visit days</span><b>${esc(winText)}</b></div>
-      <div class="card"><span class="small muted">Paid</span><b>Prelim ${paidN("prelim")} · Midterm ${paidN("midterm")} of ${enrolled.length}</b></div></div>
+  const fullN = enrolled.filter((s) => paidFull(s.user_id)).length;
+  page.innerHTML = `${head("Exam Payments", "Before each exam, students book a visit to the Office of the Treasurer, 25 in the morning and 25 in the afternoon of each visit day. Mark them paid for that exam, or for more than one. A student who pays in full is cleared for every exam and needs no visit.")}
+    <div class="paystats">${Object.entries(PERIOD_NAME).map(([k, l]) => `<div class="card"><span class="small muted">${l} exam</span><b>${esc(examRange(pay.periods[k]))}</b><span class="small muted">${paidN(k)} of ${enrolled.length} paid</span></div>`).join("")}
+      <div class="card"><span class="small muted">Paid in full</span><b>${fullN}</b><span class="small muted">of ${enrolled.length} enrolled</span></div></div>
     ${setup}${dayCard}${find}`;
 }
 function payFound() {
@@ -3137,38 +3149,50 @@ function payFound() {
   if (q.length < 2) return `<p class="small muted" style="margin:0">Type at least two letters or digits.</p>`;
   const hits = payStudentList().filter((s) => `${s.student_no} ${s.last_name} ${s.first_name} ${s.middle_name || ""}`.toLowerCase().includes(q)).slice(0, 20);
   if (!hits.length) return `<p class="empty" style="margin:0">No enrolled student matches.</p>`;
-  return payTable(hits.map((s) => { const v = pay.visits.find((x) => x.user_id === s.user_id);
-    return payRow(s, v ? `${esc(dayLabel(v.day))} · ${esc(HALF_NAME[v.half])}` : `<span class="muted">No visit</span>`); }).join(""));
+  return payTable(hits.map((s) => { const vs = pay.visits.filter((x) => x.user_id === s.user_id).sort((a, b) => a.day.localeCompare(b.day));
+    return payRow(s, vs.length ? vs.map((v) => `<div>${esc(dayLabel(v.day))} · ${esc(HALF_NAME[v.half])} <span class="small muted">(${esc(PERIOD_NAME[v.period])})</span></div>`).join("") : `<span class="muted">No visit</span>`); }).join(""));
 }
 document.addEventListener("click", async (ev) => {
-  const t = ev.target.closest("[data-paytoggle], [data-paysave], [data-paid]");
+  const t = ev.target.closest("[data-paytoggle], [data-paysave], [data-paid], [data-paidfull], [data-paywin]");
   if (!t || t.disabled) return;
   const ds = t.dataset;
+  if (ds.paywin) { state.payWin = ds.paywin; render(); return; }
   if (ds.paytoggle) { const set = state.payDraft.closed; set.has(ds.paytoggle) ? set.delete(ds.paytoggle) : set.add(ds.paytoggle); render(); return; }
   if (ds.paysave === "exams") {
-    const dr = state.payDraft;
-    for (const k of Object.keys(PERIOD_NAME)) if (!dr[k][0] !== !dr[k][1]) { toast(`Type both the first and the last day of the ${PERIOD_NAME[k]}.`); return; }
-    if (dr.prelim[1] && dr.midterm[0] && dr.midterm[0] <= dr.prelim[1]) { toast("The Midterm should come after the Prelim."); return; }
+    const ex = state.payDraft.exams, ks = Object.keys(PERIOD_NAME);
+    for (const k of ks) if (!ex[k][0] !== !ex[k][1]) { toast(`Type both the first and the last day of the ${PERIOD_NAME[k]}.`); return; }
+    for (let i = 1; i < ks.length; i++) if (ex[ks[i - 1]][1] && ex[ks[i]][0] && ex[ks[i]][0] <= ex[ks[i - 1]][1]) { toast(`The ${PERIOD_NAME[ks[i]]} should come after the ${PERIOD_NAME[ks[i - 1]]}.`); return; }
     t.disabled = true;
-    for (const k of Object.keys(PERIOD_NAME)) {
-      const { error } = await sb.rpc("set_exam_dates", { p_period: k, p_start: dr[k][0] || null, p_end: dr[k][1] || null });
+    for (const k of ks) {
+      const { error } = await sb.rpc("set_exam_dates", { p_period: k, p_start: ex[k][0] || null, p_end: ex[k][1] || null });
       if (error) { t.disabled = false; toast(sbMessage(error)); return; }
     }
     t.disabled = false;
-    await sbLoad.payments(); render(); toast("Exam dates saved."); return;
+    state.payDraft = null; await sbLoad.payments(); render(); toast("Exam dates saved."); return;
   }
   if (ds.paysave === "window") {
-    const dr = state.payDraft;
-    if (!dr.from !== !dr.until) { toast("Type both the first and the last visit day."); return; }
-    if (dr.until < dr.from) { toast("The last visit day is before the first."); return; }
-    const open = new Set(openVisitDays(dr.from, dr.until, dr.closed));
-    const lost = pay.visits.filter((v) => v.day >= phToday() && !open.has(v.day)).length;
+    const dr = state.payDraft, wp = state.payWin, w = dr.win[wp];
+    if (!w.from !== !w.until) { toast("Type both the first and the last visit day."); return; }
+    if (w.until < w.from) { toast("The last visit day is before the first."); return; }
+    const open = new Set(openVisitDays(w.from, w.until, dr.closed));
+    const lost = pay.visits.filter((v) => v.period === wp && v.day >= phToday() && !open.has(v.day)).length;
     if (lost && !window.confirm(`${lost} booked visit${lost > 1 ? "s are" : " is"} on days that are now closed. Those visits will be cancelled. Save anyway?`)) return;
     t.disabled = true;
-    const { error } = await sb.rpc("set_visit_window", { p_from: dr.from || null, p_until: dr.until || null, p_closed: [...dr.closed].filter((d) => d >= dr.from && d <= dr.until).sort() });
+    const { error } = await sb.rpc("set_visit_window", { p_period: wp, p_from: w.from || null, p_until: w.until || null, p_closed: [...dr.closed].filter((d) => d >= w.from && d <= w.until).sort() });
     t.disabled = false;
     if (error) { toast(sbMessage(error)); return; }
-    await sbLoad.payments(); render(); toast("Visit days saved."); return;
+    state.payDraft = null; await sbLoad.payments(); render(); toast(`${PERIOD_NAME[wp]} visit days saved.`); return;
+  }
+  if (ds.paidfull) {
+    const s = payStudentList().find((x) => x.user_id === ds.paidfull);
+    if (ds.on === "1" && !window.confirm(`Mark ${s ? stuName(s) : "this student"} paid in full? They are cleared for the Prelim, the Midterm and the Finals, and any visit still to come is cancelled.`)) return;
+    if (ds.on === "0" && !window.confirm(`Take back the full payment of ${s ? stuName(s) : "this student"}? Their permits from it are removed.`)) return;
+    t.disabled = true;
+    const { error } = await sb.rpc("mark_paid_full", { p_uid: ds.paidfull, p_paid: ds.on === "1" });
+    if (error) { t.disabled = false; toast(sbMessage(error)); return; }
+    await sbLoad.payments(); render();
+    if (s) toast(ds.on === "1" ? `${stuName(s)} is paid in full and cleared for every exam.` : `Full payment of ${stuName(s)} taken back.`);
+    return;
   }
   if (ds.paid) {
     t.disabled = true;
@@ -3183,13 +3207,14 @@ document.addEventListener("change", (ev) => {
   const id = ev.target.id, dr = state.payDraft;
   if (id === "payDaySel") { state.payDay = ev.target.value; render(); }
   else if (/^pay(Start|End)_/.test(id)) {
-    const k = id.split("_")[1], pair = dr[k];
+    const k = id.split("_")[1], pair = dr.exams[k];
     pair[id.startsWith("payStart") ? 0 : 1] = ev.target.value;
     if (pair[0] && (!pair[1] || pair[1] < pair[0])) pair[1] = pair[0];
     render();
   } else if (id === "payFrom" || id === "payUntil") {
-    dr[id === "payFrom" ? "from" : "until"] = ev.target.value;
-    if (dr.from && (!dr.until || dr.until < dr.from)) dr.until = dr.from;
+    const w = dr.win[state.payWin];
+    w[id === "payFrom" ? "from" : "until"] = ev.target.value;
+    if (w.from && (!w.until || w.until < w.from)) w.until = w.from;
     render();
   }
 });
@@ -3390,7 +3415,7 @@ function renderExaminees(page) {
   const mine = DATA.classes.filter((c) => teacherOf(c)?.key === key)
     .sort((a, b) => a.course.localeCompare(b.course, undefined, { numeric: true }) || numSort(a.section, b.section));
   const today = phToday();
-  const period = state.exmPeriod || (exm.periods.prelim?.exam_end && exm.periods.prelim.exam_end < today ? "midterm" : "prelim");
+  const period = state.exmPeriod || currentPeriod(exm.periods);
   state.exmPeriod = period;
   if (!mine.some((c) => c.id === state.exmClass)) state.exmClass = mine[0]?.id || null;
   const cls = mine.find((c) => c.id === state.exmClass);

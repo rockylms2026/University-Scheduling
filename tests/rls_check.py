@@ -360,41 +360,47 @@ psql("insert into staff (email, full_name, role) values ('treasurer@u.edu', 'Tre
 D0 = "ph_today()"
 # The next three days that are not Sundays (the office is closed on Sundays).
 D1, D2, D3 = [f"'{d}'::date" for d in one("select string_agg(d::date::text, ' ' order by d) from (select d from generate_series(ph_today() + 1, ph_today() + 9, interval '1 day') d where extract(isodow from d) <> 7 order by d limit 3) x").split()]
-# The office is open from today until 30 days from now, and D3 is closed for a holiday.
-win = f"set_visit_window({D0}, {D0} + 30, array[{D3}])"
+# Exam dates first, then the visit days before each exam. D3 is closed for a holiday.
 expect("a chair cannot set exam dates", False, "select set_exam_dates('prelim', ph_today() + 60, ph_today() + 62)", "chair.psy@u.edu")
 expect("the Treasurer cannot set exam dates", False, "select set_exam_dates('prelim', ph_today() + 60, ph_today() + 62)", T)
 expect("the last exam day cannot come before the first", False, "select set_exam_dates('prelim', ph_today() + 62, ph_today() + 60)", ADMIN, contains="before")
-expect("the Registrar sets the exam dates", True,
+expect("the Registrar sets the dates of all three exams", True,
        "select set_exam_dates('prelim', ph_today() + 60, ph_today() + 62); select set_exam_dates('midterm', ph_today() + 100, ph_today() + 102); "
-       "select count(*) from exam_periods where exam_start is not null", ADMIN, contains="2")
+       "select set_exam_dates('finals', ph_today() + 140, ph_today() + 142); select count(*) from exam_periods where exam_start is not null", ADMIN, contains="3")
+win = f"set_visit_window('prelim', {D0}, {D0} + 30, array[{D3}])"
 expect("the Treasurer cannot open visit days", False, f"select {win}", T)
-expect("the Registrar opens the visit days, months before the exams", True,
-       f"select {win}; select visit_from = ph_today() from settings", ADMIN, contains="t")
+expect("visit days must end before the exam", False, "select set_visit_window('prelim', ph_today(), ph_today() + 61, null)", ADMIN, contains="before the first exam day")
+expect("the Registrar opens the Prelim visit days, months before the exam", True,
+       f"select {win}; select visit_from = ph_today() from exam_periods where period = 'prelim'", ADMIN, contains="t")
+expect("and the Finals visit days", True, "select set_visit_window('finals', ph_today() + 110, ph_today() + 139, null); select count(*) from exam_periods where visit_from is not null", ADMIN, contains="2")
 expect("a closed day is kept", True, f"select count(*) from visit_closed where day = {D3}", ADMIN, contains="1")
-expect("a student who is not enrolled cannot book", False, f"select book_visit({D1}, 'am')", C)
-expect("a student cannot book today", False, f"select book_visit({D0}, 'am')", A, contains="one day ahead")
-expect("a student cannot book a closed day", False, f"select book_visit({D3}, 'am')", A, contains="not open")
-expect("a student cannot book after the window", False, "select book_visit(ph_today() + 40, 'am')", A, contains="not open")
+expect("a student who is not enrolled cannot book", False, f"select book_visit('prelim', {D1}, 'am')", C)
+expect("a student cannot book today", False, f"select book_visit('prelim', {D0}, 'am')", A, contains="one day ahead")
+expect("a student cannot book a closed day", False, f"select book_visit('prelim', {D3}, 'am')", A, contains="not open")
+expect("a student cannot book the Midterm before its days open", False, f"select book_visit('midterm', {D1}, 'am')", A, contains="not open")
+expect("a student cannot book a Prelim visit on a Finals day", False, "select book_visit('prelim', ph_today() + 115, 'am')", A, contains="not open")
 expect("a student cannot book a Sunday", False,
-       "select book_visit((select d::date from generate_series(ph_today() + 1, ph_today() + 7, interval '1 day') d where extract(isodow from d) = 7), 'am')", A, contains="not open")
-expect("an enrolled student books a morning visit", True,
-       f"select book_visit({D1}, 'am'); select half from visits where user_id = '{UID(A)}'", A, contains="am")
+       "select book_visit('prelim', (select d::date from generate_series(ph_today() + 1, ph_today() + 7, interval '1 day') d where extract(isodow from d) = 7), 'am')", A, contains="not open")
+expect("an enrolled student books a morning visit for the Prelim", True,
+       f"select book_visit('prelim', {D1}, 'am'); select half from visits where user_id = '{UID(A)}'", A, contains="am")
 expect("the student moves their visit", True,
-       f"select book_visit({D2}, 'pm'); select (day = {D2}) || half from visits where user_id = '{UID(A)}'", A, contains="truepm")
-expect("one visit for both exams", True, f"select count(*) from visits where user_id = '{UID(A)}'", A, contains="1")
-expect("the portal shows both exams, the visit and the seats left", True,
-       "select jsonb_array_length(my_exams() -> 'exams') || ' ' || (my_exams() -> 'exams' -> 0 ->> 'period') || ' ' || (my_exams() -> 'visit' ->> 'half') || ' ' || "
-       f"(select d ->> 'pm' from jsonb_array_elements(my_exams() -> 'days') d where (d ->> 'day')::date = {D2})", A, contains="2 prelim pm 24")
+       f"select book_visit('prelim', {D2}, 'pm'); select (day = {D2}) || half from visits where user_id = '{UID(A)}'", A, contains="truepm")
+expect("and books the Finals separately", True,
+       "select book_visit('finals', (select min(d)::date from generate_series(ph_today() + 110, ph_today() + 120, interval '1 day') d where extract(isodow from d) <> 7), 'am'); "
+       f"select count(*) from visits where user_id = '{UID(A)}'", A, contains="2")
+expect("the portal shows three exams, each with its own visit and days", True,
+       "select jsonb_array_length(my_exams() -> 'exams') || ' ' || (my_exams() -> 'exams' -> 0 ->> 'period') || ' ' || (my_exams() -> 'exams' -> 0 -> 'visit' ->> 'half') || ' ' || "
+       f"(select d ->> 'pm' from jsonb_array_elements(my_exams() -> 'exams' -> 0 -> 'days') d where (d ->> 'day')::date = {D2}) || ' ' || (my_exams() -> 'exams' -> 2 -> 'visit' ->> 'half')",
+       A, contains="3 prelim pm 25 am")
 expect("the portal leaves out the closed day", True,
-       f"select count(*) from jsonb_array_elements(my_exams() -> 'days') d where (d ->> 'day')::date = {D3}", A, contains="0")
-psql(f"""insert into visits (user_id, day, half) select ('00000000-0000-0000-0001-' || lpad(g::text, 12, '0'))::uuid, {D1}, 'am'
+       f"select count(*) from jsonb_array_elements(my_exams() -> 'exams' -> 0 -> 'days') d where (d ->> 'day')::date = {D3}", A, contains="0")
+psql(f"""insert into visits (user_id, period, day, half) select ('00000000-0000-0000-0001-' || lpad(g::text, 12, '0'))::uuid, 'prelim', {D1}, 'am'
   from generate_series(1, 25) g""")
-expect("a half day takes 25 students at most", False, f"select book_visit({D1}, 'am')", A, contains="full")
-expect("the afternoon of the same day is still open", True, f"select book_visit({D1}, 'pm')", A)
-expect("a student reads only their own visit", True, "select count(*) from visits", A, contains="1")
+expect("a half day takes 25 students at most", False, f"select book_visit('prelim', {D1}, 'am')", A, contains="full")
+expect("the afternoon of the same day is still open", True, f"select book_visit('prelim', {D1}, 'pm')", A)
+expect("a student reads only their own visits", True, "select count(*) from visits", A, contains="2")
 expect("a chair reads no visits", True, "select count(*) from visits", "chair.psy@u.edu", contains="0")
-expect("the Treasurer reads every visit", True, "select count(*) from visits", T, contains="26")
+expect("the Treasurer reads every visit", True, "select count(*) from visits", T, contains="27")
 expect("the Treasurer reads enrolled students", True, "select count(*) > 0 from students where status = 'approved'", T, contains="t")
 expect("the Treasurer reads no student who is waiting", True, "select count(*) from students where status <> 'approved'", T, contains="0")
 expect("the Treasurer is not a scheduler", True, "select count(*) from ge_requests", T, contains="0")
@@ -402,19 +408,31 @@ expect("a student cannot mark themselves paid", False, f"select mark_paid('{UID(
 expect("a chair cannot mark payments", False, f"select mark_paid('{UID(A)}', 'prelim', true)", "chair.psy@u.edu")
 expect("the Treasurer marks a student paid for the Prelim", True, f"select mark_paid('{UID(A)}', 'prelim', true); select paid_by from exam_payments", T, contains=T)
 expect("the student sees they are cleared for the Prelim", True, "select (my_exams() -> 'exams' -> 0 ->> 'paid_at') is not null", A, contains="t")
-expect("a student paid for one exam can still book for the other", True, f"select book_visit({D2}, 'am'); select half from visits where user_id = auth.uid()", A, contains="am")
-expect("and in the same visit for the Midterm", True, f"select mark_paid('{UID(A)}', 'midterm', true); select count(*) from exam_payments where user_id = '{UID(A)}'", T, contains="2")
-expect("a student cleared for both exams cannot book again", False, f"select book_visit({D2}, 'pm')", A, contains="cleared")
+expect("a student paid for the Prelim cannot book it again", False, f"select book_visit('prelim', {D2}, 'am')", A, contains="cleared")
+expect("the Treasurer can mark the Finals paid in the same visit", True, f"select mark_paid('{UID(A)}', 'finals', true); select permit_no from exam_payments where period = 'finals'", T, contains="FN-")
+expect("paying the Finals ahead cancels the Finals visit", True, "select count(*) from visits where user_id = auth.uid() and period = 'finals'", A, contains="0")
 expect("the Treasurer takes the payments back", True,
-       f"select mark_paid('{UID(A)}', 'prelim', false); select mark_paid('{UID(A)}', 'midterm', false); select count(*) from exam_payments", T, contains="0")
-expect("a student cancels their visit", True, "select cancel_visit(); select count(*) from visits where user_id = auth.uid()", A, contains="0")
-psql(f"insert into visits (user_id, day, half) values ('{UID(A)}', {D0}, 'am')")
-expect("a visit today cannot be cancelled", False, "select cancel_visit()", A, contains="today")
-expect("a visit today cannot be moved", False, f"select book_visit({D2}, 'am')", A, contains="today")
-psql(f"update visits set day = {D0} - 3 where user_id = '{UID(A)}'")
-expect("after a past visit the student can book again", True, f"select book_visit({D2}, 'am'); select (day = {D2})::text from visits where user_id = auth.uid()", A, contains="true")
+       f"select mark_paid('{UID(A)}', 'prelim', false); select mark_paid('{UID(A)}', 'finals', false); select count(*) from exam_payments", T, contains="0")
+expect("the student books the Finals again", True, "select book_visit('finals', (select min(d)::date from generate_series(ph_today() + 110, ph_today() + 120, interval '1 day') d where extract(isodow from d) <> 7), 'am')", A)
+expect("a student cancels their Prelim visit", True, "select cancel_visit('prelim'); select count(*) from visits where user_id = auth.uid() and period = 'prelim'", A, contains="0")
+expect("the Finals visit stays", True, "select count(*) from visits where user_id = auth.uid() and period = 'finals'", A, contains="1")
+psql(f"insert into visits (user_id, period, day, half) values ('{UID(A)}', 'prelim', {D0}, 'am')")
+expect("a visit today cannot be cancelled", False, "select cancel_visit('prelim')", A, contains="today")
+expect("a visit today cannot be moved", False, f"select book_visit('prelim', {D2}, 'am')", A, contains="today")
+psql(f"update visits set day = {D0} - 3 where user_id = '{UID(A)}' and period = 'prelim'")
+expect("after a past visit the student can book again", True, f"select book_visit('prelim', {D2}, 'am'); select (day = {D2})::text from visits where user_id = auth.uid() and period = 'prelim'", A, contains="true")
 expect("closing a day cancels its visits", True,
-       f"select set_visit_window({D0}, {D0} + 30, array[{D1}, {D2}]); select count(*) from visits", ADMIN, contains="0")
+       f"select set_visit_window('prelim', {D0}, {D0} + 30, array[{D1}, {D2}]); select count(*) from visits where period = 'prelim'", ADMIN, contains="0")
+# Paid in full: every exam at once, no visit needed.
+expect("a chair cannot mark paid in full", False, f"select mark_paid_full('{UID(B)}', true)", "chair.psy@u.edu")
+expect("the Treasurer marks the Prelim paid first", True, f"select mark_paid('{UID(A)}', 'prelim', true)", T)
+expect("the Treasurer marks a student paid in full", True,
+       f"select mark_paid_full('{UID(A)}', true); select string_agg(left(permit_no, 3) || full_payment, ' ' order by permit_no) from exam_payments where user_id = '{UID(A)}'", T, contains="FN-true MT-true PR-false")
+expect("paying in full cancels the visits still to come", True, f"select count(*) from visits where user_id = '{UID(A)}' and day > ph_today()", ADMIN, contains="0")
+expect("the student sees paid in full", True, "select (my_exams() ->> 'paid_full') || ' ' || (select count(*) from jsonb_array_elements(my_exams() -> 'exams') e where e ->> 'permit_no' is not null)", A, contains="true 3")
+expect("a student paid in full cannot book", False, "select book_visit('finals', (select min(d)::date from generate_series(ph_today() + 110, ph_today() + 120, interval '1 day') d where extract(isodow from d) <> 7), 'am')", A, contains="cleared")
+expect("taking back paid in full keeps the Prelim paid before it", True, f"select mark_paid_full('{UID(A)}', false); select string_agg(period, ' ') from exam_payments where user_id = '{UID(A)}'", T, contains="prelim")
+expect("and then nothing is left", True, f"select mark_paid('{UID(A)}', 'prelim', false); select count(*) from exam_payments where user_id = '{UID(A)}'", T, contains="0")
 # E-permits: a payment gives a permit number, and the instructor of each class signs for the students who took the exam.
 klass = one(f"select class_id from enrollments where user_id = '{UID(A)}' order by class_id limit 1")
 other = one(f"select class_id from enrollments where user_id = '{UID(A)}' order by class_id desc limit 1")
@@ -517,7 +535,7 @@ expect("the Registrar makes a student inactive after a change of program", True,
 expect("the record of an inactive student stays", True, f"select student_no from students where user_id = '{UID(A)}'", ADMIN, contains="2026-00001")
 expect("an inactive student cannot register again", False, reg("ABC", 2), A, contains="already registered")
 expect("an inactive student reads no classes", True, "select count(*) from classes", A, contains="0")
-expect("the setup version is recorded", True, "select schema_version >= 10 from settings", contains="t")
+expect("the setup version is recorded", True, "select schema_version >= 11 from settings", contains="t")
 
 print(f"\n{len(failures)} failed" if failures else "\nAll access rules behave as intended.")
 sys.exit(1 if failures else 0)
