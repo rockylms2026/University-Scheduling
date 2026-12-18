@@ -1451,10 +1451,6 @@ insert into public.staff (email, full_name, role, college, department, faculty_k
   select 'demo.teacher@laucv.edu.ph', f.name, 'teacher', null, null, case when exists (select 1 from public.staff x where x.faculty_key = f.key) then null else f.key end
   from public.faculty f where f.key = 'CSBS-P5'
   on conflict (email) do nothing;
-insert into public.staff (email, full_name, role, college, department, faculty_key)
-  select 'demo.chair@laucv.edu.ph', f.name, 'chair', f.college, f.department, case when exists (select 1 from public.staff x where x.faculty_key = f.key) then null else f.key end
-  from public.faculty f where f.key = 'CSBS-P1'
-  on conflict (email) do nothing;
 
 -- Remove requests that an earlier setup sent by itself (chairs now ask instructors of submitted departments).
 delete from public.ge_decisions where class_id in (select class_id from public.ge_requests where requested_by = 'setup');

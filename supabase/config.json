@@ -10,11 +10,6 @@
       "email": "demo.teacher@laucv.edu.ph",
       "role": "teacher",
       "faculty": "CSBS-P5"
-    },
-    {
-      "email": "demo.chair@laucv.edu.ph",
-      "role": "chair",
-      "faculty": "CSBS-P1"
     }
   ]
 }

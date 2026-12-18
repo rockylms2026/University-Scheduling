@@ -65,14 +65,13 @@ Who sees which students: the Registrar and the Dean see all, an associate dean t
 
 ## Demo logins
 
-`setup.sql` adds two demo staff accounts, linked to faculty records of the Department of Psychology:
+`setup.sql` adds one demo staff account, a teacher of the Department of Psychology:
 
 | Email | Role | Faculty record |
 | --- | --- | --- |
 | demo.teacher@laucv.edu.ph | Teacher | Ms. Angelica P. Tolentino |
-| demo.chair@laucv.edu.ph | Chair of Psychology | Dr. Rowena C. Dalisay |
 
-Make each login in Supabase (**Authentication → Users → Add user → Create new user**, with **Auto Confirm User** ticked) and give it a password. For a demo student, sign up on the Student Portal for AB Psychology. Then approve it as the demo chair, and then as the Registrar.
+Make the login in Supabase (**Authentication → Users → Add user → Create new user**, with **Auto Confirm User** ticked) and give it a password. The chair of Psychology uses their own existing account. For a demo student, sign up on the Student Portal for AB Psychology. Then approve it as the chair of Psychology, and then as the Registrar.
 
 ## Updating
 

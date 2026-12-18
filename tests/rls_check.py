@@ -243,7 +243,7 @@ expect("nobody renames faculty from the page", False, f"update faculty set name 
 expect("registrar adds staff", True, "insert into staff (email, full_name, role) values ('new@u.edu','New','dean') on conflict do nothing", ADMIN)
 
 # Teachers: a login linked to a faculty record. They read the timetable and change nothing.
-# Offset 3: the demo logins (config.json) link CSBS-P1 and CSBS-P5.
+# Offset 3: the demo logins (config.json) link CSBS-P5.
 psy_fac = one("select key from faculty where department = 'Psychology' order by key limit 1 offset 3")
 other_fac = one("select key from faculty where department = 'Communication' order by key limit 1 offset 1")
 expect("registrar adds a teacher linked to a faculty record", True,
