@@ -31,7 +31,7 @@ PORTAL_TEMPLATE = Path(__file__).resolve().parent / "portal_template.html"
 #   2  programs removed, one section per year level: the schedule starts over once (schema.sql)
 #   3  students and enrollments (the student portal: sign-up, approval by the chair and the Registrar)
 #   4  an account for every faculty member (faculty_logins.sql makes their logins)
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 
 def q(v) -> str:

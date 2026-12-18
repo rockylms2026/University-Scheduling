@@ -81,6 +81,8 @@ For a demo student, sign up on the Student Portal for AB Psychology. Then approv
 
 **December 2026 (version 4).** An account for every faculty member (see **Faculty accounts**), then `faculty_logins.sql` for their logins.
 
+**December 2026 (version 5).** The new Student Portal design. Adds `my_portal()`, which gives a signed-in student their own classes, times, rooms and instructors, and their department chair.
+
 When the data files change, run `python -m scheduler web`, then run the new `supabase/seed.sql` in the SQL Editor and redeploy (Vercel redeploys on every push).
 
 ## Checking the rules

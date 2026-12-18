@@ -1566,4 +1566,4 @@ delete from public.ge_decisions where class_id in (select class_id from public.g
 delete from public.ge_requests where requested_by = 'setup';
 
 -- Last step: record the version of this setup, so the page knows the database is up to date.
-update public.settings set schema_version = 4 where id = 1;
+update public.settings set schema_version = 5 where id = 1;
