@@ -412,7 +412,7 @@ const PAGES = {
 };
 const groupOf = (p) => Object.keys(GROUPS).find((g) => GROUPS[g].pages.includes(p)) || "home";
 
-let exams = [], examEdit = null, permitFor = null;
+let exams = [], visitInfo = {}, examEdit = false, showAllDays = false, permitFor = null;
 let sb = null, session = null, student = null, portal = null, info = { school_year: null, semester: null, full: [] };
 let flash = null, editing = false, sideOpen = localStorage.getItem("laucv-side") !== "closed", menuOpen = false, schedMode = "week", searchOn = 0;
 const approved = () => student?.status === "approved";
@@ -644,7 +644,7 @@ function viewHome() {
     <div class="contact"><div class="av">${icon("register", 20)}</div><div><b>${esc(REGISTRAR)}</b><span>Registration, records, study load and grades</span></div></div>
     <div class="contact"><div class="av">${icon("exam", 20)}</div><div><b>${esc(TREASURER)}</b><span>Accounts and exam payments</span></div></div></div>`;
   const examLink = nx && nx.permit_no ? `<button type="button" data-permit="${nx.period}" data-go="permit">Show my e-permit</button>`
-    : nx && !nx.paid_at && !nx.booking && openDays(nx).length ? link("Book a visit", "exams") : link("View exams and payment", "exams");
+    : nx && !nx.paid_at && !upcoming() && openDays().length ? link("Book a visit", "exams") : link("View exams and payment", "exams");
   return `${head(`${hello}${s ? `, ${s.first_name.split(" ")[0]}` : ""}`, esc(new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })))}
     ${approved() ? `<div class="idcard"><span>${esc(term())}</span><div class="no">${esc(s.student_no)}</div><div class="nm">${esc(s.last_name)}, ${esc(s.first_name)} ${esc(s.middle_name)}</div>
       <span>${esc(DATA.programs[s.program]?.name || s.program)} · ${ORD[s.year_level]} Year · Section ${esc(s.section)}</span></div>` : ""}
@@ -677,51 +677,58 @@ function nextExam() {
   const t = phToday();
   return [...exams].sort((a, b) => ORDER.indexOf(a.period) - ORDER.indexOf(b.period)).find((e) => !e.exam_end || e.exam_end >= t) || null;
 }
-const openDays = (e) => (e.days || []).filter((d) => d.day > phToday());
-const missed = (e) => e.booking && !e.paid_at && e.booking.day < phToday();
+// One visit pays for the Prelim, the Midterm, or both.
+const openDays = () => (visitInfo.days || []).filter((d) => d.day > phToday());
+const allPaid = () => exams.length > 0 && exams.every((e) => e.paid_at);
+const upcoming = () => { const v = visitInfo.visit; return v && v.day >= phToday() ? v : null; };
+const missed = () => { const v = visitInfo.visit; return !!(v && v.day < phToday() && !allPaid()); };
 function examChip(e) {
   if (e.paid_at) return `<span class="chip good">Cleared</span>`;
-  if (missed(e)) return `<span class="chip bad">Visit missed</span>`;
-  if (e.booking) return `<span class="chip info">Visit booked</span>`;
-  return openDays(e).length ? `<span class="chip warn">Not paid yet</span>` : `<span class="chip none">Not open yet</span>`;
+  if (upcoming()) return `<span class="chip info">Visit booked</span>`;
+  return openDays().length ? `<span class="chip warn">Not paid yet</span>` : `<span class="chip none">Not open yet</span>`;
 }
 function visitText(e) {
   if (e.paid_at) return `Paid ${esc(fmtDate(e.paid_at))}`;
-  if (e.booking && !missed(e)) return `${esc(dayLabel(e.booking.day))} · ${esc(HALF_NAME[e.booking.half])}`;
-  if (missed(e)) return "Book another day";
-  return openDays(e).length ? "Not booked" : `<span class="muted">Days not open yet</span>`;
+  const v = upcoming();
+  if (v) return `${esc(dayLabel(v.day))} · ${esc(HALF_NAME[v.half])}`;
+  return openDays().length ? "Not booked" : `<span class="muted">Days not open yet</span>`;
 }
 function viewExams() {
   if (!approved()) return locked("Exams and Payment");
   const t = phToday();
   const list = ORDER.map((k) => exams.find((e) => e.period === k)).filter(Boolean);
-  const cardOf = (e) => {
-    const name = PERIOD_NAME[e.period], booked = e.booking, paid = !!e.paid_at, today = booked && booked.day === t;
-    const steps = `<ol class="steps">
-      <li class="${booked || paid ? "done" : "now"}"><i>${booked || paid ? "&#10003;" : "1"}</i><div><b>Book a visit</b><span>Choose a day and the morning or the afternoon. Each half day takes 25 students.</span></div></li>
-      <li class="${paid ? "done" : booked && !missed(e) ? "now" : ""}"><i>${paid ? "&#10003;" : "2"}</i><div><b>Pay at the ${esc(TREASURER)}</b><span>Go on your day and settle your account. Bring your student number, ${esc(student.student_no)}.</span></div></li>
-      <li class="${paid ? "done" : ""}"><i>${paid ? "&#10003;" : "3"}</i><div><b>Cleared for the exam</b><span>${paid ? `Paid ${esc(fmtDate(e.paid_at))}. You may take the ${esc(name)} exam.` : "The Treasurer marks you paid, and it shows here."}</span></div></li></ol>`;
-    let visit = "";
-    if (paid) visit = `<div class="visit good"><div><span class="muted small">Permit no. <span class="mono">${esc(e.permit_no || "")}</span></span><b>You are cleared for the ${esc(name)} exam.</b>
-        <span>${(e.signed || []).length} of ${(portal?.classes || []).length} subjects signed</span></div>
-        <div class="row"><button type="button" class="btn primary" data-permit="${e.period}" data-go="permit">Show my e-permit</button></div></div>`;
-    else if (booked && !missed(e) && examEdit !== e.period) visit = `<div class="visit"><div><span class="muted small">Your visit</span><b>${esc(dayLabel(booked.day, true))}</b><span>${esc(HALF_NAME[booked.half])}, ${esc(HALF_TIME[booked.half])}${today ? " · Today" : ""}</span></div>
-        ${today ? `<p class="small muted">Your visit is today, so it can no longer be changed.</p>` : `<div class="row"><button type="button" class="btn" data-exedit="${e.period}">Change</button><button type="button" class="btn link" data-excancel="${e.period}">Cancel visit</button></div>`}</div>`;
-    else {
-      const days = openDays(e);
-      visit = !e.exam_start || !(e.days || []).length ? `<p class="muted">The visit days for this exam are not open yet. Check again later.</p>`
-        : !days.length ? `<p class="muted">No visit days are left. Please go to the ${esc(TREASURER)}.</p>`
-        : `${missed(e) ? `<p class="msg warn">You missed your visit on ${esc(dayLabel(booked.day, true))}. Please choose another day.</p>` : ""}
-          <div class="slots" role="group" aria-label="Visit days"><div class="sh"><span>Day</span><span>${HALF_NAME.am}<small>${HALF_TIME.am}</small></span><span>${HALF_NAME.pm}<small>${HALF_TIME.pm}</small></span></div>
-          ${days.map((d) => `<div class="sr"><b>${esc(dayLabel(d.day))}</b>${["am", "pm"].map((h) => { const left = Math.max(0, d[h]), mine = booked && booked.day === d.day && booked.half === h;
-            return `<button type="button" class="slot" data-book="${e.period}|${d.day}|${h}" aria-pressed="${!!mine}"${!left && !mine ? " disabled" : ""}>${mine ? "Your visit" : left ? `${left} left` : "Full"}</button>`; }).join("")}</div>`).join("")}</div>
-          ${examEdit === e.period ? `<div><button type="button" class="btn link" data-exedit="">Keep my visit</button></div>` : ""}`;
-    }
-    const notOpen = !paid && !booked && !(e.days || []).length;
-    return `<section class="card"><div class="exhead"><div><h2>${esc(name)} Exams</h2><p class="muted small">${esc(examDates(e))}</p></div>${examChip(e)}</div>${notOpen ? "" : steps}${visit}</section>`;
-  };
-  return `${head("Exams and Payment", `Before the Prelim and the Midterm exams, settle your account at the ${esc(TREASURER)}. Book a visit so you don't wait in a long line.`)}
-    ${list.length ? `<div class="excards">${list.map(cardOf).join("")}</div>` : `<div class="card narrow"><p class="muted">No exam dates are out yet.</p></div>`}`;
+  const v = upcoming(), done = allPaid(), today = v && v.day === t, some = list.some((e) => e.paid_at);
+  const unpaid = list.filter((e) => !e.paid_at).map((e) => PERIOD_NAME[e.period]);
+  const steps = `<ol class="steps">
+    <li class="${v || done ? "done" : "now"}"><i>${v || done ? "&#10003;" : "1"}</i><div><b>Book one visit</b><span>Choose a day and the morning or the afternoon. Each half day takes 25 students. You can book months before the semester.</span></div></li>
+    <li class="${done ? "done" : v ? "now" : ""}"><i>${done ? "&#10003;" : "2"}</i><div><b>Pay at the ${esc(TREASURER)}</b><span>Settle your account for the Prelim, the Midterm, or both in the same visit. Bring your student number, ${esc(student.student_no)}.</span></div></li>
+    <li class="${done ? "done" : some ? "now" : ""}"><i>${done ? "&#10003;" : "3"}</i><div><b>Get your e-permit</b><span>The Treasurer marks each exam you paid for, and its e-permit shows below.</span></div></li></ol>`;
+  let visit;
+  if (done) visit = `<div class="visit good"><div><b>You are cleared for ${list.length > 1 ? "both exams" : "the exam"}.</b><span>No visit is needed. Show your e-permit to each instructor on exam day.</span></div></div>`;
+  else if (v && !examEdit) visit = `<div class="visit"><div><span class="muted small">Your visit</span><b>${esc(dayLabel(v.day, true))}, ${new Date(v.day + "T00:00:00").getFullYear()}</b><span>${esc(HALF_NAME[v.half])}, ${esc(HALF_TIME[v.half])}${today ? " · Today" : ""}</span>
+      <span class="small">To pay for: ${esc(unpaid.join(" and ") || "nothing left")}</span></div>
+      ${today ? `<p class="small muted">Your visit is today, so it can no longer be changed.</p>` : `<div class="row"><button type="button" class="btn" data-exedit="1">Change</button><button type="button" class="btn link" data-excancel="1">Cancel visit</button></div>`}</div>`;
+  else {
+    const days = openDays(), shown = showAllDays ? days : days.slice(0, 14), w = visitInfo.window;
+    visit = !w || !w.from ? `<p class="muted">The visit days are not open yet. The Registrar opens them before the semester. Check again later.</p>`
+      : !days.length ? `<p class="muted">No visit days are left. Please go to the ${esc(TREASURER)}.</p>`
+      : `${missed() ? `<p class="msg warn">Your last visit was on ${esc(dayLabel(visitInfo.visit.day, true))}. You still need to pay for the ${esc(unpaid.join(" and "))}, so please book another day.</p>` : ""}
+        <p class="small muted" style="margin:0">Visit days: ${esc(dayLabel(w.from, true))} to ${esc(dayLabel(w.until, true))}, Monday to Saturday.</p>
+        <div class="slots" role="group" aria-label="Visit days"><div class="sh"><span>Day</span><span>${HALF_NAME.am}<small>${HALF_TIME.am}</small></span><span>${HALF_NAME.pm}<small>${HALF_TIME.pm}</small></span></div>
+        ${shown.map((d) => `<div class="sr"><b>${esc(dayLabel(d.day))}</b>${["am", "pm"].map((h) => { const left = Math.max(0, d[h]), mine = v && v.day === d.day && v.half === h;
+          return `<button type="button" class="slot" data-book="${d.day}|${h}" aria-pressed="${!!mine}"${!left && !mine ? " disabled" : ""}>${mine ? "Your visit" : left ? `${left} left` : "Full"}</button>`; }).join("")}</div>`).join("")}</div>
+        <div class="row">${days.length > shown.length ? `<button type="button" class="btn" data-exmore="1">Show more days (${days.length - shown.length})</button>` : ""}
+          ${examEdit ? `<button type="button" class="btn link" data-exedit="">Keep my visit</button>` : ""}</div>`;
+  }
+  const visitCard = `<section class="card"><div class="exhead"><div><h2>Visit to the ${esc(TREASURER)}</h2><p class="muted small">One visit for both exams</p></div>
+    ${done ? `<span class="chip good">Cleared</span>` : v ? `<span class="chip info">Visit booked</span>` : openDays().length ? `<span class="chip warn">Not booked</span>` : `<span class="chip none">Not open yet</span>`}</div>${done ? "" : steps}${visit}</section>`;
+  const examCard = (e) => `<section class="card"><div class="exhead"><div><h2>${esc(PERIOD_NAME[e.period])} Exams</h2><p class="muted small">${esc(examDates(e))}</p></div>${examChip(e)}</div>
+    ${e.paid_at ? `<div class="visit good"><div><span class="muted small">Permit no. <span class="mono">${esc(e.permit_no || "")}</span></span><b>You are cleared for the ${esc(PERIOD_NAME[e.period])} exam.</b>
+        <span>Paid ${esc(fmtDate(e.paid_at))} · ${(e.signed || []).length} of ${(portal?.classes || []).length} subjects signed</span></div>
+        <div class="row"><button type="button" class="btn primary" data-permit="${e.period}" data-go="permit">Show my e-permit</button></div></div>`
+      : `<p class="muted" style="margin:0">Not paid yet. Pay for it during your visit, and your e-permit appears here.</p>`}</section>`;
+  return `${head("Exams and Payment", `Before the Prelim and the Midterm exams, settle your account at the ${esc(TREASURER)}. Book one visit so you don't wait in a long line.`)}
+    <div class="excards">${visitCard}${list.map(examCard).join("")}</div>`;
 }
 
 // ---------- Class Schedule ----------
@@ -914,13 +921,13 @@ async function loadMe() {
   if (inf.error) throw inf.error;
   info = { full: [], ...(inf.data || {}) };
   student = data || null;
-  portal = null; exams = [];
+  portal = null; exams = []; visitInfo = {};
   if (approved()) {
     const [r, x] = await Promise.all([sb.rpc("my_portal"), sb.rpc("my_exams")]);
     if (r.error) throw r.error;
     if (x.error) throw x.error;
     portal = r.data || { classes: [] };
-    exams = x.data || [];
+    exams = x.data?.exams || []; visitInfo = { visit: x.data?.visit || null, window: x.data?.window || null, days: x.data?.days || [] };
   }
 }
 async function enter() {
@@ -943,23 +950,24 @@ document.addEventListener("click", async (ev) => {
   if (pf) { permitFor = pf.dataset.permit; if (!pf.dataset.go) { render(); return; } }
   const g = ev.target.closest("[data-go]");
   if (g) { menuOpen = false; editing = false; go(g.dataset.go); return; }
-  const ex = ev.target.closest("[data-book], [data-excancel], [data-exedit]");
+  const ex = ev.target.closest("[data-book], [data-excancel], [data-exedit], [data-exmore]");
   if (ex && !ex.disabled) {
     const d = ex.dataset;
-    if (d.exedit !== undefined) { examEdit = d.exedit || null; render(); return; }
+    if (d.exedit !== undefined) { examEdit = !!d.exedit; render(); return; }
+    if (d.exmore) { showAllDays = true; render(); return; }
     ex.disabled = true;
     let error;
     if (d.excancel) {
       if (!window.confirm("Cancel your visit to the Office of the Treasurer?")) { ex.disabled = false; return; }
-      ({ error } = await sb.rpc("cancel_visit", { p_period: d.excancel }));
+      ({ error } = await sb.rpc("cancel_visit"));
     } else {
-      const [period, day, half] = d.book.split("|");
-      ({ error } = await sb.rpc("book_visit", { p_period: period, p_day: day, p_half: half }));
+      const [day, half] = d.book.split("|");
+      ({ error } = await sb.rpc("book_visit", { p_day: day, p_half: half }));
       if (!error) flash = { kind: "good", text: `Visit booked: ${dayLabel(day, true)}, ${HALF_NAME[half].toLowerCase()} (${HALF_TIME[half]}).` };
     }
     if (error) flash = { kind: "bad", text: friendly(error) };
     else if (d.excancel) flash = { kind: "good", text: "Your visit is cancelled." };
-    examEdit = null;
+    examEdit = false;
     try { await loadMe(); } catch (e) { flash = { kind: "bad", text: friendly(e) }; }
     render(); return;
   }

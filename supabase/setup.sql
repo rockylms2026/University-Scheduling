@@ -773,8 +773,9 @@ end $$;
 
 -- ---------- exams and visits to the Office of the Treasurer ----------
 -- Before the Prelim and Midterm exams a student settles their account at the Office of the Treasurer.
--- To avoid a long line they book a visit day: 50 students a day, 25 in the morning and 25 in the afternoon.
--- The Registrar sets the exam dates and the visit days, and the Treasurer marks who has paid.
+-- The Registrar sets the exam dates before the semester starts, and a window of visit days that can open months
+-- before. To avoid a long line a student books one visit: 25 in the morning and 25 in the afternoon of each day.
+-- At the window the Treasurer marks them paid for the Prelim, the Midterm, or both.
 create table if not exists public.exam_periods (
   period     text primary key check (period in ('prelim', 'midterm')),
   exam_start date,
@@ -784,19 +785,26 @@ create table if not exists public.exam_periods (
   check (exam_start is null or exam_end is null or exam_end >= exam_start)
 );
 insert into public.exam_periods (period) values ('prelim'), ('midterm') on conflict (period) do nothing;
-create table if not exists public.visit_days (
-  day    date primary key,
-  period text not null references public.exam_periods(period) on delete cascade
+-- Version 8: one visit for both exams. The visit days of each exam (version 6) give way to one window.
+drop table if exists public.visit_bookings;
+drop table if exists public.visit_days;
+drop function if exists public.set_exam_period(text, date, date, date[]);
+drop function if exists public.visit_slots(text);
+drop function if exists public.book_visit(text, date, text);
+drop function if exists public.cancel_visit(text);
+alter table public.settings add column if not exists visit_from date;
+alter table public.settings add column if not exists visit_until date;
+-- Days in the window when the office is closed, such as holidays. Sundays are always closed.
+create table if not exists public.visit_closed (
+  day date primary key
 );
-create table if not exists public.visit_bookings (
-  user_id   uuid not null references public.students(user_id) on delete cascade,
-  period    text not null references public.exam_periods(period) on delete cascade,
-  day       date not null references public.visit_days(day) on delete cascade,
+create table if not exists public.visits (
+  user_id   uuid primary key references public.students(user_id) on delete cascade,
+  day       date not null,
   half      text not null check (half in ('am', 'pm')),
-  booked_at timestamptz not null default now(),
-  primary key (user_id, period)
+  booked_at timestamptz not null default now()
 );
-create index if not exists visit_bookings_day on public.visit_bookings (day, half);
+create index if not exists visits_day on public.visits (day, half);
 create table if not exists public.exam_payments (
   user_id uuid not null references public.students(user_id) on delete cascade,
   period  text not null references public.exam_periods(period) on delete cascade,
@@ -837,73 +845,76 @@ language sql stable security definer set search_path = public as $$
   select coalesce((public.my_staff()).role in ('treasurer', 'registrar'), false)
 $$;
 
--- The Registrar sets the exam dates of the Prelim or the Midterm, and the days open for visits.
--- Removing a visit day cancels the visits booked on it.
-create or replace function public.set_exam_period(p_period text, p_start date, p_end date, p_days date[]) returns void
+-- A day the office takes visits: inside the window, not a Sunday, not closed.
+create or replace function public.visit_open(d date) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(d between st.visit_from and st.visit_until, false) and extract(isodow from d) <> 7
+    and not exists (select 1 from public.visit_closed c where c.day = d)
+  from public.settings st where st.id = 1
+$$;
+
+-- The Registrar sets the first and the last day of the Prelim or the Midterm exams.
+create or replace function public.set_exam_dates(p_period text, p_start date, p_end date) returns void
 language plpgsql security definer set search_path = public as $$
-declare d date;
 begin
   if not coalesce((public.my_staff()).role = 'registrar', false) then raise exception 'Only the Registrar sets exam dates.'; end if;
   if p_period not in ('prelim', 'midterm') then raise exception 'Unknown exam.'; end if;
-  if p_start is null or p_end is null then raise exception 'Type the first and the last day of the exam.'; end if;
+  if (p_start is null) <> (p_end is null) then raise exception 'Type both the first and the last day of the exam.'; end if;
   if p_end < p_start then raise exception 'The last exam day is before the first.'; end if;
-  foreach d in array coalesce(p_days, '{}'::date[]) loop
-    if d >= p_start then raise exception 'Visit days must come before the exam starts.'; end if;
-    if extract(isodow from d) = 7 then raise exception 'Visit days cannot be on a Sunday.'; end if;
-    if exists (select 1 from public.visit_days v where v.day = d and v.period <> p_period) then
-      raise exception '% is already a visit day for the other exam.', to_char(d, 'Mon DD');
-    end if;
-  end loop;
   update public.exam_periods set exam_start = p_start, exam_end = p_end, updated_by = (public.my_staff()).email, updated_at = now()
   where period = p_period;
-  delete from public.visit_days where period = p_period and not (day = any(coalesce(p_days, '{}'::date[])));
-  insert into public.visit_days (day, period) select distinct x, p_period from unnest(coalesce(p_days, '{}'::date[])) x
-  on conflict (day) do nothing;
 end $$;
 
--- How many visits each day and half day already has, for the student booking page.
-create or replace function public.visit_slots(p_period text) returns table (day date, half text, taken int)
-language sql stable security definer set search_path = public as $$
-  select v.day, h.half, (select count(*)::int from public.visit_bookings b where b.day = v.day and b.half = h.half)
-  from public.visit_days v cross join (values ('am'), ('pm')) h(half)
-  where v.period = p_period and ((public.my_student()).status = 'approved' or public.can_mark_paid())
-  order by v.day, h.half
-$$;
-
--- A student books, or moves, their visit, up to the day before the visit. A missed visit can be booked again.
-create or replace function public.book_visit(p_period text, p_day date, p_half text) returns void
+-- The Registrar opens the visit window and marks the days the office is closed.
+-- Visits booked on a day that is no longer open are cancelled.
+create or replace function public.set_visit_window(p_from date, p_until date, p_closed date[]) returns int
 language plpgsql security definer set search_path = public as $$
-declare s public.students; old public.visit_bookings; taken int;
+declare n int;
+begin
+  if not coalesce((public.my_staff()).role = 'registrar', false) then raise exception 'Only the Registrar opens visit days.'; end if;
+  if (p_from is null) <> (p_until is null) then raise exception 'Type both the first and the last visit day.'; end if;
+  if p_until < p_from then raise exception 'The last visit day is before the first.'; end if;
+  update public.settings set visit_from = p_from, visit_until = p_until where id = 1;
+  delete from public.visit_closed;
+  insert into public.visit_closed (day) select distinct x from unnest(coalesce(p_closed, '{}'::date[])) x
+  where x between p_from and p_until on conflict (day) do nothing;
+  delete from public.visits v where v.day >= public.ph_today() and not public.visit_open(v.day);
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+-- A student books, or moves, their one visit, up to the day before. After a visit day has passed they can book again.
+create or replace function public.book_visit(p_day date, p_half text) returns void
+language plpgsql security definer set search_path = public as $$
+declare s public.students; old public.visits; taken int;
 begin
   select * into s from public.students where user_id = auth.uid();
   if s.user_id is null or s.status <> 'approved' then raise exception 'Only enrolled students can book a visit.'; end if;
-  if exists (select 1 from public.exam_payments p where p.user_id = s.user_id and p.period = p_period) then
-    raise exception 'You are already cleared for this exam.';
+  if (select count(*) from public.exam_payments p where p.user_id = s.user_id) >= 2 then
+    raise exception 'You are already cleared for both exams.';
   end if;
   if p_half is null or p_half not in ('am', 'pm') then raise exception 'Choose the morning or the afternoon.'; end if;
-  if not exists (select 1 from public.visit_days v where v.day = p_day and v.period = p_period) then
-    raise exception 'That day is not open for visits.';
-  end if;
+  if not public.visit_open(p_day) then raise exception 'That day is not open for visits.'; end if;
   if p_day <= public.ph_today() then raise exception 'Book at least one day ahead.'; end if;
-  select * into old from public.visit_bookings b where b.user_id = s.user_id and b.period = p_period;
+  select * into old from public.visits v where v.user_id = s.user_id;
   if old.user_id is not null and old.day = public.ph_today() then
     raise exception 'Your visit is today, so it can no longer be changed.';
   end if;
   perform pg_advisory_xact_lock(hashtext('visit ' || p_day::text || ' ' || p_half));
-  select count(*) into taken from public.visit_bookings b where b.day = p_day and b.half = p_half and b.user_id <> s.user_id;
+  select count(*) into taken from public.visits v where v.day = p_day and v.half = p_half and v.user_id <> s.user_id;
   if taken >= 25 then raise exception 'That time is full. Please choose another.'; end if;
-  insert into public.visit_bookings (user_id, period, day, half) values (s.user_id, p_period, p_day, p_half)
-  on conflict (user_id, period) do update set day = excluded.day, half = excluded.half, booked_at = now();
+  insert into public.visits (user_id, day, half) values (s.user_id, p_day, p_half)
+  on conflict (user_id) do update set day = excluded.day, half = excluded.half, booked_at = now();
 end $$;
 
-create or replace function public.cancel_visit(p_period text) returns void
+create or replace function public.cancel_visit() returns void
 language plpgsql security definer set search_path = public as $$
-declare old public.visit_bookings;
+declare old public.visits;
 begin
-  select * into old from public.visit_bookings b where b.user_id = auth.uid() and b.period = p_period;
+  select * into old from public.visits v where v.user_id = auth.uid();
   if old.user_id is null then return; end if;
   if old.day <= public.ph_today() then raise exception 'Your visit is today or has passed, so it can no longer be cancelled.'; end if;
-  delete from public.visit_bookings b where b.user_id = auth.uid() and b.period = p_period;
+  delete from public.visits v where v.user_id = auth.uid();
 end $$;
 
 -- The Treasurer (or the Registrar) marks a student as paid for an exam, or takes it back.
@@ -965,22 +976,27 @@ language sql stable security definer set search_path = public as $$
   where public.has_role() and p.permit_no = upper(trim(p_code))
 $$;
 
--- What the Student Portal shows about the exams: the dates, the open visit days with seats left, the booking and the payment.
+-- What the Student Portal shows about the exams: the dates, the payment and permit of each exam, the visit,
+-- and the open visit days from tomorrow on with the seats left.
+drop function if exists public.my_exams();
 create or replace function public.my_exams() returns jsonb
 language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_agg(jsonb_build_object(
-      'period', e.period, 'exam_start', e.exam_start, 'exam_end', e.exam_end,
-      'paid_at', (select p.paid_at from public.exam_payments p where p.user_id = s.user_id and p.period = e.period),
-      'permit_no', (select p.permit_no from public.exam_payments p where p.user_id = s.user_id and p.period = e.period),
-      'signed', coalesce((select jsonb_agg(jsonb_build_object('class_id', x.class_id, 'name', x.signed_name, 'at', x.signed_at))
-        from public.exam_signatures x where x.user_id = s.user_id and x.period = e.period), '[]'::jsonb),
-      'booking', (select jsonb_build_object('day', b.day, 'half', b.half) from public.visit_bookings b where b.user_id = s.user_id and b.period = e.period),
-      'days', coalesce((select jsonb_agg(jsonb_build_object('day', v.day,
-          'am', 25 - (select count(*) from public.visit_bookings b where b.day = v.day and b.half = 'am'),
-          'pm', 25 - (select count(*) from public.visit_bookings b where b.day = v.day and b.half = 'pm')) order by v.day)
-        from public.visit_days v where v.period = e.period), '[]'::jsonb))
-    order by e.period desc), '[]'::jsonb)
-  from public.exam_periods e, public.students s
+  select jsonb_build_object(
+    'exams', coalesce((select jsonb_agg(jsonb_build_object(
+        'period', e.period, 'exam_start', e.exam_start, 'exam_end', e.exam_end,
+        'paid_at', p.paid_at, 'permit_no', p.permit_no,
+        'signed', coalesce((select jsonb_agg(jsonb_build_object('class_id', x.class_id, 'name', x.signed_name, 'at', x.signed_at))
+          from public.exam_signatures x where x.user_id = s.user_id and x.period = e.period), '[]'::jsonb))
+      order by e.period desc)
+      from public.exam_periods e left join public.exam_payments p on p.user_id = s.user_id and p.period = e.period), '[]'::jsonb),
+    'visit', (select jsonb_build_object('day', v.day, 'half', v.half) from public.visits v where v.user_id = s.user_id),
+    'window', (select jsonb_build_object('from', st.visit_from, 'until', st.visit_until) from public.settings st where st.id = 1),
+    'days', coalesce((select jsonb_agg(jsonb_build_object('day', d::date,
+        'am', 25 - (select count(*) from public.visits v where v.day = d::date and v.half = 'am'),
+        'pm', 25 - (select count(*) from public.visits v where v.day = d::date and v.half = 'pm')) order by d)
+      from public.settings st, generate_series(greatest(st.visit_from, public.ph_today() + 1), st.visit_until, interval '1 day') d
+      where st.id = 1 and public.visit_open(d::date)), '[]'::jsonb))
+  from public.students s
   where s.user_id = auth.uid() and s.status = 'approved'
 $$;
 
@@ -999,8 +1015,8 @@ alter table public.instructor_requests enable row level security;
 alter table public.students        enable row level security;
 alter table public.enrollments     enable row level security;
 alter table public.exam_periods    enable row level security;
-alter table public.visit_days      enable row level security;
-alter table public.visit_bookings  enable row level security;
+alter table public.visit_closed    enable row level security;
+alter table public.visits          enable row level security;
 alter table public.exam_payments   enable row level security;
 alter table public.exam_signatures enable row level security;
 
@@ -1079,10 +1095,10 @@ create policy read_classes_student on public.classes for select to authenticated
 -- the Treasurer and the Registrar all of them. All writes go through the functions above.
 drop policy if exists read_exam_periods on public.exam_periods;
 create policy read_exam_periods on public.exam_periods for select to authenticated using (true);
-drop policy if exists read_visit_days on public.visit_days;
-create policy read_visit_days on public.visit_days for select to authenticated using (true);
-drop policy if exists read_visit_bookings on public.visit_bookings;
-create policy read_visit_bookings on public.visit_bookings for select to authenticated using (user_id = auth.uid() or public.can_mark_paid());
+drop policy if exists read_visit_closed on public.visit_closed;
+create policy read_visit_closed on public.visit_closed for select to authenticated using (true);
+drop policy if exists read_visits on public.visits;
+create policy read_visits on public.visits for select to authenticated using (user_id = auth.uid() or public.can_mark_paid());
 drop policy if exists read_exam_payments on public.exam_payments;
 create policy read_exam_payments on public.exam_payments for select to authenticated
   using (user_id = auth.uid() or public.can_mark_paid() or public.teaches_student(user_id));
@@ -1093,7 +1109,7 @@ create policy read_exam_signatures on public.exam_signatures for select to authe
 grant usage on schema public to authenticated;
 revoke update on public.faculty from authenticated;
 grant update (specialization) on public.faculty to authenticated;
-grant select on public.exam_periods, public.visit_days, public.visit_bookings, public.exam_payments, public.exam_signatures to authenticated;
+grant select on public.exam_periods, public.visit_closed, public.visits, public.exam_payments, public.exam_signatures to authenticated;
 grant select on public.students, public.enrollments, public.faculty, public.classes, public.ge_requests, public.ge_decisions, public.submissions, public.instructor_requests to authenticated;
 grant select, insert, update, delete on public.staff, public.bookings, public.teacher_changes, public.ge_teachers to authenticated;
 grant select, update on public.settings to authenticated;
@@ -1109,8 +1125,8 @@ grant execute on function public.my_staff(), public.is_admin(), public.has_role(
   public.office_sees_student(uuid), public.teaches(text), public.teaches_student(uuid), public.section_taken(text),
   public.portal_info(), public.class_sizes(), public.my_portal(), public.register_student(text, text, text, text, date, text, text, text, int, text),
   public.review_student(uuid, text, text, text), public.deactivate_student(uuid, text),
-  public.ph_today(), public.is_treasurer(), public.can_mark_paid(), public.set_exam_period(text, date, date, date[]),
-  public.visit_slots(text), public.book_visit(text, date, text), public.cancel_visit(text), public.mark_paid(uuid, text, boolean),
+  public.ph_today(), public.is_treasurer(), public.can_mark_paid(), public.visit_open(date), public.set_exam_dates(text, date, date),
+  public.set_visit_window(date, date, date[]), public.book_visit(date, text), public.cancel_visit(), public.mark_paid(uuid, text, boolean),
   public.my_exams(), public.sign_exam(text, text, uuid[]), public.unsign_exam(text, text, uuid), public.verify_permit(text) to authenticated;
 revoke all on all tables in schema public from anon;
 -- The sign-up form asks which sections are full before the student has a login.
@@ -1151,7 +1167,7 @@ alter table public.ge_teachers replica identity full;
 alter table public.submissions replica identity full;
 alter table public.instructor_requests replica identity full;
 alter table public.students replica identity full;
-alter table public.visit_bookings replica identity full;
+alter table public.visits replica identity full;
 alter table public.exam_payments replica identity full;
 alter table public.exam_signatures replica identity full;
 do $$ begin
@@ -1166,9 +1182,9 @@ do $$ begin
   begin alter publication supabase_realtime add table public.staff; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.faculty; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.students; exception when duplicate_object then null; end;
-  begin alter publication supabase_realtime add table public.visit_bookings; exception when duplicate_object then null; end;
+  begin alter publication supabase_realtime add table public.visits; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.exam_payments; exception when duplicate_object then null; end;
-  begin alter publication supabase_realtime add table public.visit_days; exception when duplicate_object then null; end;
+  begin alter publication supabase_realtime add table public.visit_closed; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.exam_periods; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.exam_signatures; exception when duplicate_object then null; end;
 end $$;
@@ -1820,4 +1836,4 @@ delete from public.ge_decisions where class_id in (select class_id from public.g
 delete from public.ge_requests where requested_by = 'setup';
 
 -- Last step: record the version of this setup, so the page knows the database is up to date.
-update public.settings set schema_version = 7 where id = 1;
+update public.settings set schema_version = 8 where id = 1;
